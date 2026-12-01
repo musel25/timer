@@ -3,6 +3,8 @@ import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
 import { sqlite } from './db';
 import {
+  AUTH_ATTEMPT_WINDOW_MS,
+  authAttemptLimit,
   createSession,
   hashPassword,
   newId,
@@ -23,26 +25,10 @@ grind.use('*', async (c, next) => {
   }
   await next();
 });
-// Bounded, process-local limits supplement nginx's deployment limits.
-let windowStart = Date.now();
+let registrationWindowEnd = 0;
 let registrations = 0;
-const attempts = new Map<string, number>();
 for (const action of ['register', 'login'] as const) {
-  grind.post(`/${action}`, async (c) => {
-    if (Date.now() - windowStart > 15 * 60_000) {
-      windowStart = Date.now();
-      registrations = 0;
-      attempts.clear();
-    }
-    const ip = c.req.header('x-real-ip') ?? 'local';
-    const n = (attempts.get(ip) ?? 0) + 1;
-    if (
-      attempts.size > 10_000 ||
-      n > 30 ||
-      (action === 'register' && registrations >= 20)
-    )
-      return c.json({ error: 'try_later' }, 429);
-    attempts.set(ip, n);
+  grind.post(`/${action}`, authAttemptLimit, async (c) => {
     const parsed = z
       .object({
         email: z.string().trim().min(1).max(254),
@@ -59,6 +45,12 @@ for (const action of ['register', 'login'] as const) {
       .get(email) as
       { id: string; email: string; password_hash: string } | undefined;
     if (action === 'register') {
+      const now = Date.now();
+      if (now >= registrationWindowEnd) {
+        registrationWindowEnd = now + AUTH_ATTEMPT_WINDOW_MS;
+        registrations = 0;
+      }
+      if (registrations >= 20) return c.json({ error: 'try_later' }, 429);
       if (!z.string().email().safeParse(email).success)
         return c.json({ error: 'invalid_email' }, 400);
       if (user) return c.json({ error: 'account_exists' }, 409);
