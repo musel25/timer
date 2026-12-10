@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -22,7 +22,49 @@ beforeAll(async () => {
   sqlite.prepare('INSERT INTO auth_sessions (id,user_id,created_at,expires_at) VALUES (?, ?, ?, ?)').run('owner-sid', 'owner', 0, Date.now() + 1e9);
   api.get('/future-private', (c) => c.json({ userId: c.get('userId') }));
 });
+
+it('retains only the current session for the account that changes its password', async () => {
+  const { hashPassword } = await import('./auth');
+  sqlite.prepare('INSERT INTO users VALUES (?, ?, ?, ?)').run('change', 'change@test.dev', hashPassword('original-password'), 0);
+  const insert = sqlite.prepare('INSERT INTO auth_sessions (id,user_id,created_at,expires_at) VALUES (?, ?, ?, ?)');
+  insert.run('change-current', 'change', 0, Date.now() + 1e9);
+  insert.run('change-other', 'change', 0, Date.now() + 1e9);
+
+  const response = await api.request('/auth/change-password', json(
+    { current: 'original-password', next: 'replacement-password' },
+    { cookie: 'sid=change-current' },
+  ));
+
+  expect(response.status).toBe(200);
+  expect(sqlite.prepare('SELECT id FROM auth_sessions WHERE user_id = ?').all('change')).toEqual([{ id: 'change-current' }]);
+  expect(sqlite.prepare('SELECT id FROM auth_sessions WHERE id = ?').get('owner-sid')).toEqual({ id: 'owner-sid' });
+});
 afterAll(() => { sqlite.close(); rmSync(dir, { recursive: true, force: true }); });
+
+it('shares a bounded sign-in budget between both sign-in routes', async () => {
+  const { authAttemptLimit } = await import('./auth');
+  const limiter = new Hono().get('/', authAttemptLimit, c => c.body(null, 204));
+  const headers = { 'X-Real-IP': '192.0.2.23' };
+  const now = Date.now();
+  const clock = vi.spyOn(Date, 'now');
+  try {
+    clock.mockReturnValue(now);
+    for (let attempt = 0; attempt < 30; attempt++) {
+      expect((await limiter.request('/', { headers })).status).toBe(204);
+    }
+    for (const route of ['/auth/login', '/grind/login']) {
+      const response = await api.request(route, json({}, headers));
+      expect(response.status).toBe(429);
+      expect(Number(response.headers.get('Retry-After'))).toBeGreaterThan(0);
+    }
+    const otherClient = { 'X-Real-IP': '192.0.2.24' };
+    expect((await limiter.request('/', { headers: otherClient })).status).toBe(204);
+    clock.mockReturnValue(now + 15 * 60_000);
+    expect((await limiter.request('/', { headers })).status).toBe(204);
+  } finally {
+    clock.mockRestore();
+  }
+});
 
 for (const mounted of [false, true]) {
   describe(mounted ? 'mounted API security' : 'direct API security', () => {

@@ -3,13 +3,13 @@ import { z } from 'zod';
 import { eq } from 'drizzle-orm';
 import { db } from '../db';
 import { users } from '../schema';
-import { createSession, currentUserId, destroySession, hashPassword, verifyPassword } from '../auth';
+import { authAttemptLimit, changePassword, createSession, currentUserId, destroySession, verifyPassword } from '../auth';
 import { body, uid, type ApiEnv } from './shared';
 
 export const routes = new Hono<ApiEnv>();
 
 /* ---------- auth ---------- */
-routes.post('/auth/login', async (c) => {
+routes.post('/auth/login', authAttemptLimit, async (c) => {
   // Note: login email is just an identifier we look up — avoid zod's .email()
   // validator (its regex rejects some valid addresses, e.g. gmail.com).
   const parsed = z.object({ email: z.string().min(1), password: z.string().min(1) }).safeParse(await body(c));
@@ -40,6 +40,6 @@ routes.post('/auth/change-password', async (c) => {
   if (!p.success) return c.json({ error: 'invalid_input' }, 400);
   const user = db.select().from(users).where(eq(users.id, uid(c))).get();
   if (!user || !verifyPassword(p.data.current, user.passwordHash)) return c.json({ error: 'invalid_credentials' }, 401);
-  db.update(users).set({ passwordHash: hashPassword(p.data.next) }).where(eq(users.id, user.id)).run();
+  changePassword(c, user.id, p.data.next);
   return c.json({ ok: true });
 });
