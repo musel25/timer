@@ -1,4 +1,5 @@
 import { useRef, useState, type FormEvent } from 'react';
+import { Link } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { api } from '../../lib/api';
 import { CalendarIntegration } from './CalendarIntegration';
@@ -70,6 +71,11 @@ export function SettingsPage() {
       </section>
 
       <ChangePassword />
+
+      <section className="card flex items-center justify-between gap-4 p-4">
+        <div><h2 className="text-sm font-semibold">Settled tasks</h2><p className="mt-1 text-xs text-slate-400">Search completed work and restore a task.</p></div>
+        <Link className="btn-outline shrink-0" to="/settings/history">View history</Link>
+      </section>
 
       <section>
         <h2 className="label mb-2">Theme</h2>

@@ -3,7 +3,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import { and, asc, desc, eq, gte, isNull, lte, ne, sql } from 'drizzle-orm';
 import { db } from './db';
-import { desktops, habitGroups, habits, notes, restDays, sessions, taskAttachments, tasks, timers, userSettings, users, vacationDays } from './schema';
+import { desktops, habitGroups, habits, notes, projects, restDays, sessions, taskAttachments, tasks, timers, userSettings, users, vacationDays } from './schema';
 import {
   createSession, currentUserId, destroySession, hashPassword, newId, requireAuth, verifyPassword,
 } from './auth';
@@ -73,6 +73,7 @@ api.use('/vacation-days', requireAuth); api.use('/vacation-days/*', requireAuth)
 api.use('/settings', requireAuth);
 api.use('/export', requireAuth); api.use('/import', requireAuth);
 api.use('/tasks', requireAuth); api.use('/tasks/*', requireAuth);
+api.use('/projects', requireAuth); api.use('/projects/*', requireAuth);
 api.use('/notes', requireAuth); api.use('/notes/*', requireAuth);
 api.use('/desktops', requireAuth); api.use('/desktops/*', requireAuth);
 api.use('/attachments', requireAuth); api.use('/attachments/*', requireAuth);
@@ -351,10 +352,48 @@ api.delete('/vacation-days/:date', (c) => {
 });
 
 /* ---------- tasks ---------- */
+const projectInput = z.object({ name: z.string().trim().min(1), sortOrder: z.number().int().optional() });
+
+api.get('/projects', (c) => c.json(db.select().from(projects).where(eq(projects.userId, uid(c)))
+  .orderBy(asc(projects.sortOrder), asc(projects.name)).all()));
+
+api.post('/projects', async (c) => {
+  const p = projectInput.safeParse(await body(c));
+  if (!p.success) return c.json({ error: 'invalid_input' }, 400);
+  const row = { id: newId(), userId: uid(c), name: p.data.name, sortOrder: p.data.sortOrder ?? Date.now() };
+  db.insert(projects).values(row).run();
+  return c.json(row, 201);
+});
+
+api.patch('/projects/:id', async (c) => {
+  const p = projectInput.partial().safeParse(await body(c));
+  if (!p.success || Object.keys(p.data).length === 0) return c.json({ error: 'invalid_input' }, 400);
+  const id = c.req.param('id');
+  const u = uid(c);
+  const res = db.update(projects).set(p.data).where(and(eq(projects.id, id), eq(projects.userId, u))).run();
+  if (res.changes === 0) return c.json({ error: 'not_found' }, 404);
+  return c.json(db.select().from(projects).where(and(eq(projects.id, id), eq(projects.userId, u))).get());
+});
+
+api.delete('/projects/:id', (c) => {
+  const id = c.req.param('id');
+  const u = uid(c);
+  const result = db.transaction((tx) => {
+    const deleted = tx.delete(projects).where(and(eq(projects.id, id), eq(projects.userId, u))).run();
+    if (deleted.changes) tx.update(tasks).set({ projectId: null })
+      .where(and(eq(tasks.userId, u), eq(tasks.projectId, id))).run();
+    return deleted.changes;
+  });
+  return result ? c.json({ ok: true }) : c.json({ error: 'not_found' }, 404);
+});
+
 const taskInput = z.object({
   title: z.string().min(1),
   notes: z.string().nullable().optional(),
   date: z.string().regex(DATE_RE).nullable().optional(),
+  projectId: z.string().min(1).nullable().optional(),
+  status: z.enum(['ready', 'in_progress']).optional(),
+  snoozedUntil: z.number().int().nonnegative().nullable().optional(),
   done: z.boolean().optional(),
   sortOrder: z.number().int().optional(),
   hiddenOn: z.string().regex(DATE_RE).nullable().optional(),
@@ -376,10 +415,15 @@ api.get('/tasks', (c) => {
 api.post('/tasks', async (c) => {
   const p = taskInput.safeParse(await body(c));
   if (!p.success) return c.json({ error: 'invalid_input' }, 400);
+  if (p.data.projectId && !db.select({ id: projects.id }).from(projects)
+    .where(and(eq(projects.id, p.data.projectId), eq(projects.userId, uid(c)))).get())
+    return c.json({ error: 'invalid_project' }, 400);
   const now = Date.now();
   const row = {
     id: newId(), userId: uid(c), title: p.data.title, notes: p.data.notes ?? null,
     date: p.data.date ?? null, done: p.data.done ?? false,
+    projectId: p.data.projectId ?? null, status: p.data.status ?? 'ready',
+    snoozedUntil: p.data.snoozedUntil ?? null,
     completedAt: p.data.done ? now : null, archivedAt: p.data.archivedAt ?? null,
     sortOrder: p.data.sortOrder ?? now, createdAt: now,
   };
@@ -426,6 +470,12 @@ api.patch('/tasks/:id', async (c) => {
   const id = c.req.param('id');
   const p = taskInput.partial().safeParse(await body(c));
   if (!p.success) return c.json({ error: 'invalid_input' }, 400);
+  if (!db.select({ id: tasks.id }).from(tasks)
+    .where(and(eq(tasks.id, id), eq(tasks.userId, uid(c)))).get())
+    return c.json({ error: 'not_found' }, 404);
+  if (p.data.projectId && !db.select({ id: projects.id }).from(projects)
+    .where(and(eq(projects.id, p.data.projectId), eq(projects.userId, uid(c)))).get())
+    return c.json({ error: 'invalid_project' }, 400);
   const patch: Record<string, unknown> = { ...p.data };
   // Keep completedAt in sync when `done` is toggled.
   if (typeof p.data.done === 'boolean') patch.completedAt = p.data.done ? Date.now() : null;
@@ -649,6 +699,7 @@ api.get('/export', (c) => {
     timers: db.select().from(timers).where(eq(timers.userId, u)).all(),
     sessions: db.select().from(sessions).where(eq(sessions.userId, u)).all(),
     tasks: db.select().from(tasks).where(eq(tasks.userId, u)).all(),
+    projects: db.select().from(projects).where(eq(projects.userId, u)).all(),
     notes: db.select().from(notes).where(eq(notes.userId, u)).all(),
     desktops: db.select().from(desktops).where(eq(desktops.userId, u)).all(),
     attachments: db.select().from(taskAttachments).where(eq(taskAttachments.userId, u)).all()
@@ -668,7 +719,12 @@ api.post('/import', async (c) => {
     if (Array.isArray(data.timers)) for (const t of reassign(data.timers)) tx.insert(timers).values(t).onConflictDoNothing().run();
     if (Array.isArray(data.habits)) for (const h of reassign(data.habits)) tx.insert(habits).values(h).onConflictDoNothing().run();
     if (Array.isArray(data.sessions)) for (const s of reassign(data.sessions)) tx.insert(sessions).values(s).onConflictDoNothing().run();
-    if (Array.isArray(data.tasks)) for (const t of reassign(data.tasks)) tx.insert(tasks).values(t).onConflictDoNothing().run();
+    if (Array.isArray(data.projects)) for (const p of reassign(data.projects)) tx.insert(projects).values(p).onConflictDoNothing().run();
+    if (Array.isArray(data.tasks)) for (const t of reassign(data.tasks)) {
+      const projectId = t.projectId && tx.select({ id: projects.id }).from(projects)
+        .where(and(eq(projects.id, t.projectId), eq(projects.userId, u))).get() ? t.projectId : null;
+      tx.insert(tasks).values({ ...t, projectId }).onConflictDoNothing().run();
+    }
     if (Array.isArray(data.notes)) for (const n of reassign(data.notes)) tx.insert(notes).values(n).onConflictDoNothing().run();
     if (Array.isArray(data.desktops)) for (const d of reassign(data.desktops)) tx.insert(desktops).values(d).onConflictDoNothing().run();
     if (Array.isArray(data.attachments)) for (const a of data.attachments) {

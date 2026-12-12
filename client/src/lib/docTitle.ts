@@ -1,13 +1,10 @@
 /**
  * Single owner of `document.title`.
  *
- * More than one feature wants to badge the tab (the Now board's ready threads,
- * the agents dashboard's waiting sessions). When each wrote the title directly
- * they clobbered each other: whichever re-rendered last won, so the Now badge
- * vanished on every agents poll. Contributors register a count under a key
- * instead, and the badge shows the total.
+ * Features that badge the tab register a count under a key so they do not
+ * overwrite each other when they rerender.
  */
-const BASE_TITLE = 'Timer';
+const BASE_TITLE = 'Planner';
 
 const counts = new Map<string, number>();
 

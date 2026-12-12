@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import type { Task } from '../../lib/types';
-import { useSaveTask, useDeleteTask, useTaskAttachments, useUploadAttachment, useDeleteAttachment } from '../../lib/hooks';
+import { useSaveTask, useDeleteTask, useTaskAttachments, useUploadAttachment, useDeleteAttachment, useProjects } from '../../lib/hooks';
 import { resizeImageToDataUrl } from '../../lib/imageResize';
 
 export function TaskEditor({ task, onClose }: { task: Task; onClose: () => void }) {
   const [title, setTitle] = useState(task.title);
   const [notes, setNotes] = useState(task.notes ?? '');
   const [date, setDate] = useState(task.date ?? '');
+  const [projectId, setProjectId] = useState(task.projectId ?? '');
   const [pasteError, setPasteError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const formRef = useRef<HTMLFormElement>(null);
@@ -15,6 +16,7 @@ export function TaskEditor({ task, onClose }: { task: Task; onClose: () => void 
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
   const save = useSaveTask();
+  const { data: projects = [] } = useProjects();
   const del = useDeleteTask();
 
   useEffect(() => {
@@ -52,7 +54,7 @@ export function TaskEditor({ task, onClose }: { task: Task; onClose: () => void 
     if (!title.trim() || save.isPending) return;
     setActionError(null);
     try {
-      await save.mutateAsync({ id: task.id, title: title.trim(), notes: notes.trim() || null, date: date || null });
+      await save.mutateAsync({ id: task.id, title: title.trim(), notes: notes.trim() || null, date: date || null, projectId: projectId || null });
       onClose();
     } catch {
       setActionError('Could not save your task. Your changes are still here; please try again.');
@@ -137,6 +139,7 @@ export function TaskEditor({ task, onClose }: { task: Task; onClose: () => void 
           <input type="date" className="input" value={date} onChange={(e) => setDate(e.target.value)} />
         </label>
         {date ? <button type="button" className="text-sm text-accent hover:underline" onClick={() => setDate('')}>Move to inbox instead</button> : <p className="text-sm text-slate-400">In your inbox, ready to schedule.</p>}
+        <label className="block space-y-1.5"><span className="label">Project</span><select className="input" value={projectId} onChange={(event) => setProjectId(event.target.value)}><option value="">No project</option>{projects.map((project) => <option key={project.id} value={project.id}>{project.name}</option>)}</select></label>
         {actionError && <p role="alert" className="text-sm text-rose-400">{actionError}</p>}
         <div className="flex items-center justify-between pt-1">
           <button type="button" disabled={del.isPending || save.isPending} className="btn-outline text-rose-500" onClick={async () => { if (!confirm('Delete this task?')) return; try { await del.mutateAsync(task.id); onClose(); } catch { setActionError('Could not delete this task. Please try again.'); } }}>Delete</button>

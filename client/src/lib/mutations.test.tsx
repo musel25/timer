@@ -5,7 +5,7 @@ import type { ReactNode } from 'react';
 import { useDeleteSession, useLogSession, useSaveTask, useSessions, useTasks } from './hooks';
 import type { Task, Session } from './types';
 
-const task: Task = { id: 'task', title: 'Before', notes: null, date: null, done: false, completedAt: null, hiddenOn: null, archivedAt: null, sortOrder: 1, createdAt: 1, attachmentCount: 2 };
+const task: Task = { id: 'task', title: 'Before', notes: null, date: null, projectId: null, status: 'ready', snoozedUntil: null, done: false, completedAt: null, hiddenOn: null, archivedAt: null, sortOrder: 1, createdAt: 1, attachmentCount: 2 };
 const session: Session = { id: 'old', habitId: 'read', timerId: null, label: null, type: 'simple', plannedSeconds: 60, actualSeconds: 60, completed: true, startedAt: 1, endedAt: 60001, note: null, createdAt: 1 };
 function setup() {
   const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, retry: false }, mutations: { retry: false } } });

@@ -108,6 +108,13 @@ export const sessions = sqliteTable('sessions', {
   createdAt: integer('created_at').notNull(),
 });
 
+export const projects = sqliteTable('projects', {
+  id: text('id').primaryKey(),
+  userId: text('user_id').notNull(),
+  name: text('name').notNull(),
+  sortOrder: integer('sort_order').notNull().default(0),
+});
+
 export const tasks = sqliteTable('tasks', {
   id: text('id').primaryKey(),
   userId: text('user_id').notNull(),
@@ -115,6 +122,9 @@ export const tasks = sqliteTable('tasks', {
   notes: text('notes'),
   // local calendar date 'YYYY-MM-DD', or NULL for undated (Inbox)
   date: text('date'),
+  projectId: text('project_id'),
+  status: text('status').notNull().default('ready').$type<'ready' | 'in_progress'>(),
+  snoozedUntil: integer('snoozed_until'),
   done: integer('done', { mode: 'boolean' }).notNull().default(false),
   completedAt: integer('completed_at'),
   // local calendar date 'YYYY-MM-DD' on which this task was hidden from Today; NULL = not hidden

@@ -52,6 +52,7 @@ vi.mock('../../lib/hooks', () => ({
   useToggleTask: () => ({ mutate: toggleMutate }),
   useDeleteTask: () => ({ mutate: vi.fn() }),
   useTaskAttachments: () => ({ data: [] }),
+  useProjects: () => ({ data: [] }),
   useUploadAttachment: () => ({ mutateAsync: vi.fn() }),
   useDeleteAttachment: () => ({ mutate: vi.fn() }),
 }));
@@ -62,6 +63,9 @@ const tasks: Task[] = [
     title: 'Buy milk',
     notes: null,
     date: todayKey(),
+    projectId: null,
+    status: 'ready',
+    snoozedUntil: null,
     done: false,
     completedAt: null,
     hiddenOn: null,

@@ -151,3 +151,22 @@ button:disabled { cursor: default; }
 }
 @media(max-width: 360px) { .app-main { padding-left: 15px; padding-right: 15px; } }
 @media(prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; scroll-behavior: auto !important; } }
+
+/* Inbox-first workspace navigation. The rail scrolls on narrow screens so every
+   destination remains visible without hiding the primary views in a menu. */
+.app-shell-top { display: flex; flex-direction: column; }
+.app-shell-top .app-main { width: 100%; padding: 38px 40px 64px; }
+.app-shell-top .app-content { max-width: 1440px; }
+.app-topbar { display: flex; align-items: center; gap: 42px; min-height: 72px; padding: 0 40px; border-bottom: 1px solid rgb(var(--ink-600)); background: rgb(var(--ink-800)); }
+.topbar-brand { display: inline-flex; flex: none; align-items: center; }
+.topbar-brand .brand-mark { width: 28px; height: 28px; }
+.topbar-brand .brand-wordmark { font-size: 19px; letter-spacing: -.04em; }
+.topbar-nav { display: flex; align-self: stretch; align-items: stretch; gap: 4px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.topbar-nav::-webkit-scrollbar { display: none; }
+.topbar-link { position: relative; display: inline-flex; flex: none; align-items: center; gap: 8px; padding: 0 14px; color: rgb(var(--slate-400)); font-size: 12px; font-weight: 650; white-space: nowrap; transition: color .16s, background .16s; }
+.topbar-link:hover { color: rgb(var(--slate-100)); background: rgb(var(--ink-700) / .4); }
+.topbar-link.is-active { color: rgb(var(--slate-100)); }
+.topbar-link.is-active::after { content: ''; position: absolute; right: 12px; bottom: 0; left: 12px; height: 2px; border-radius: 2px 2px 0 0; background: rgb(var(--accent)); }
+.topbar-badge { display: inline-grid; min-width: 17px; height: 17px; place-items: center; border-radius: 50%; background: rgb(var(--accent)); color: white; font-size: 10px; }
+@media (max-width: 900px) { .app-topbar { gap: 18px; padding: 0 20px; } .app-shell-top .app-main { padding: 28px 20px 60px; } }
+@media (max-width: 700px) { .app-topbar { display: block; min-height: auto; padding: 14px 0 0; } .topbar-brand { margin: 0 20px 10px; } .topbar-nav { height: 45px; padding: 0 10px; } .topbar-link { padding: 0 11px; } .topbar-link svg { display: none; } .app-shell-top .app-main { padding: 24px 16px 50px; } }

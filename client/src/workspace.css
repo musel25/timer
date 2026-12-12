@@ -140,3 +140,62 @@
   .habit-actions { gap: 3px; }
   .habit-actions .btn { font-size: 11px; padding-left: 10px; padding-right: 10px; }
 }
+
+/* Today is a work queue: grouped rows and direct actions, with no card grid. */
+.today-workspace { max-width: 980px; margin: 0 auto; }
+.today-heading { display: flex; align-items: end; justify-content: space-between; gap: 18px; margin-bottom: 28px; }
+.today-heading-actions { display: flex; align-items: center; gap: 14px; }
+.today-heading h1 { font-size: 27px; font-weight: 760; letter-spacing: -.035em; line-height: 1.15; }
+.today-heading p { margin-top: 6px; color: rgb(var(--slate-400)); font-size: 13px; }
+.today-count { padding: 7px 10px; border-radius: 8px; background: rgb(var(--ink-700)); color: rgb(var(--slate-300)); font-size: 11px; font-weight: 650; white-space: nowrap; }
+.today-layout { display: block; }
+.today-list { min-width: 0; }
+.today-group { margin-bottom: 22px; overflow: visible; border: 1px solid rgb(var(--ink-600)); border-radius: 14px; background: rgb(var(--ink-800)); }
+.today-group-heading { display: flex; align-items: center; justify-content: space-between; min-height: 48px; padding: 0 17px; border-bottom: 1px solid rgb(var(--ink-600)); }
+.today-group-heading h2 { font-size: 12px; font-weight: 750; }
+.today-group-heading > span { color: rgb(var(--slate-400)); font-size: 11px; font-variant-numeric: tabular-nums; }
+.today-row { display: flex; align-items: center; gap: 12px; min-height: 53px; padding: 7px 14px; border-bottom: 1px solid rgb(var(--ink-600) / .65); }
+.today-row:hover { background: rgb(var(--ink-700) / .35); }
+.today-settle, .today-habit-icon { display: grid; flex: none; width: 27px; height: 27px; place-items: center; border: 1px solid rgb(var(--ink-500)); border-radius: 8px; color: rgb(var(--slate-400)); }
+.today-settle:hover { border-color: rgb(var(--accent)); background: rgb(var(--accent) / .12); color: rgb(var(--accent-text)); }
+.today-habit-icon { border-color: rgb(var(--accent) / .25); color: rgb(var(--accent-text)); }
+.today-task-title { display: flex; flex: 1; flex-direction: column; min-width: 0; align-items: start; gap: 2px; text-align: left; font-size: 13px; font-weight: 600; }
+.today-task-title:hover { color: rgb(var(--accent-text)); }
+.today-task-title > span:first-child { overflow: hidden; max-width: 100%; text-overflow: ellipsis; white-space: nowrap; }
+.today-task-note { overflow: hidden; max-width: 100%; color: rgb(var(--slate-400)); font-size: 11px; font-weight: 400; text-overflow: ellipsis; white-space: nowrap; }
+.today-action { display: inline-flex; flex: none; align-items: center; justify-content: center; gap: 5px; min-height: 28px; padding: 4px 8px; border-radius: 7px; color: rgb(var(--slate-300)); font-size: 11px; font-weight: 650; white-space: nowrap; }
+.today-action:hover { background: rgb(var(--ink-700)); color: rgb(var(--slate-100)); }
+.today-state { color: rgb(var(--accent-text)); font-size: 11px; font-weight: 650; white-space: nowrap; }
+.today-project-tag { overflow: hidden; max-width: 130px; color: rgb(var(--slate-400)); font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
+.today-overdue { color: #e6a46c; font-size: 10px; font-weight: 650; }
+.today-snooze { position: relative; flex: none; }
+.today-snooze-menu { position: absolute; z-index: 20; top: 100%; right: 0; min-width: 140px; padding: 5px; border: 1px solid rgb(var(--ink-600)); border-radius: 9px; background: rgb(var(--ink-800)); box-shadow: 0 10px 24px rgb(0 0 0 / .2); }
+.today-snooze-menu button { display: block; width: 100%; padding: 8px 9px; border-radius: 5px; text-align: left; color: rgb(var(--slate-200)); font-size: 11px; }
+.today-snooze-menu button:hover { background: rgb(var(--ink-700)); }
+.today-capture { padding: 8px 12px; }
+.today-capture .quick-add { border: 0; }
+.today-empty, .today-feedback { padding: 22px 18px; color: rgb(var(--slate-400)); font-size: 12px; line-height: 1.5; }
+.today-add-project { display: inline-flex; align-items: center; gap: 8px; min-height: 31px; padding: 5px 9px; border: 1px solid rgb(var(--ink-600)); border-radius: 7px; color: rgb(var(--slate-300)); font-size: 12px; font-weight: 650; }
+.today-add-project:hover { color: rgb(var(--slate-100)); }
+.today-project-form { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: -8px 0 22px; padding: 12px; border: 1px solid rgb(var(--ink-600)); border-radius: 10px; background: rgb(var(--ink-800)); font-size: 12px; }
+.today-project-form label { color: rgb(var(--slate-300)); font-weight: 650; }
+.today-project-form input { flex: 1; min-width: 160px; padding: 8px 9px; border: 1px solid rgb(var(--ink-600)); border-radius: 7px; background: rgb(var(--ink-900)); }
+.today-project-form button { padding: 7px; color: rgb(var(--accent-text)); font-weight: 650; }
+.today-project-form button:disabled { opacity: .5; }
+.today-project-form p { width: 100%; color: #e87979; }
+.today-undo { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border-radius: 9px; background: rgb(var(--ink-700)); color: rgb(var(--slate-200)); font-size: 12px; }
+.today-undo button { color: rgb(var(--accent-text)); font-weight: 700; }
+
+/* One horizontal, Monday-first board. At small widths the whole week scrolls. */
+.week-workspace .planner-layout { grid-template-columns: minmax(0, 1fr); }
+.week-workspace .week-days { display: grid; grid-template-columns: repeat(7, minmax(155px, 1fr)); overflow-x: auto; }
+.week-workspace .week-day { display: flex; flex-direction: column; gap: 12px; min-width: 155px; min-height: 300px; padding: 15px 11px; border-right: 1px solid rgb(var(--ink-600)); border-bottom: 0; }
+.week-workspace .week-day:last-child { border-right: 0; }
+.week-workspace .day-date { align-items: start; padding: 0 4px 10px; border-bottom: 1px solid rgb(var(--ink-600)); }
+.week-workspace .day-number { font-size: 23px; }
+.week-workspace .day-tasks { flex: 1; }
+.week-workspace .day-task-list { display: flex; flex-direction: column; }
+.week-workspace .planner-inbox { position: static; display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 18px; }
+@media (max-width: 900px) { .week-workspace .planner-inbox { grid-template-columns: 1fr; } }
+@media (max-width: 700px) { .today-heading { align-items: start; margin-bottom: 18px; } .today-heading-actions { align-items: end; flex-direction: column; gap: 7px; } .today-heading h1 { font-size: 24px; } .today-row { gap: 8px; padding: 7px 10px; } .today-action-label { display: none; } .week-workspace .planner-layout { display: block; } .week-workspace .week-days { width: 100%; } .week-workspace .planner-inbox { width: 100%; margin-top: 16px; } }
+@media (max-width: 700px) { .week-workspace [data-mobile-panel='week'] > .planner-inbox, .week-workspace [data-mobile-panel='inbox'] > .week-days { display: none; } }

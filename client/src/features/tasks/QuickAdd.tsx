@@ -8,10 +8,12 @@ export function QuickAdd({
   date,
   placeholder = 'Add a task…',
   compact = false,
+  projectId,
 }: {
   date: string | null;
   placeholder?: string;
   compact?: boolean;
+  projectId?: string | null;
 }) {
   const [title, setTitle] = useState('');
   const save = useSaveTask();
@@ -20,7 +22,7 @@ export function QuickAdd({
     e.preventDefault();
     const t = title.trim();
     if (!t || save.isPending) return;
-    save.mutate({ title: t, date }, { onSuccess: () => setTitle((current) => current.trim() === t ? '' : current) });
+    save.mutate({ title: t, date, ...(projectId ? { projectId } : {}) }, { onSuccess: () => setTitle((current) => current.trim() === t ? '' : current) });
   }
 
   return (

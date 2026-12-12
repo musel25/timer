@@ -8,6 +8,7 @@ import { Login } from './features/auth/Login';
 import { Layout } from './features/Layout';
 
 import { WeekBoard } from './features/tasks/WeekBoard';
+import { TodayInbox } from './features/tasks/TodayInbox';
 
 import { AgentsProvider } from './features/agents/AgentsContext';
 
@@ -21,8 +22,8 @@ const HabitEditor = lazy(() => import('./features/habits/HabitEditor').then((m) 
 const HabitDetail = lazy(() => import('./features/habits/HabitDetail').then((m) => ({ default: m.HabitDetail })));
 const Progress = lazy(() => import('./features/stats/Progress').then((m) => ({ default: m.Progress })));
 const Notes = lazy(() => import('./features/notes/Notes').then((m) => ({ default: m.Notes })));
-const DesktopsBoard = lazy(() => import('./features/desktops/DesktopsBoard').then((m) => ({ default: m.DesktopsBoard })));
 const SettingsPage = lazy(() => import('./features/settings/Settings').then((m) => ({ default: m.SettingsPage })));
+const TaskHistory = lazy(() => import('./features/settings/TaskHistory').then((m) => ({ default: m.TaskHistory })));
 const AgentsDashboard = lazy(() => import('./features/agents/AgentsDashboard').then((m) => ({ default: m.AgentsDashboard })));
 
 function Splash() {
@@ -48,9 +49,10 @@ function AuthedApp() {
   const routes = (
     <Routes>
       <Route element={<Layout />}>
-        <Route path="/" element={<Navigate to="/week" replace />} />
-        <Route path="/desktops" element={<DesktopsBoard />} />
-        <Route path="/now" element={<Navigate to="/desktops" replace />} />
+        <Route path="/" element={<Navigate to="/today" replace />} />
+        <Route path="/today" element={<TodayInbox />} />
+        <Route path="/desktops" element={<Navigate to="/today" replace />} />
+        <Route path="/now" element={<Navigate to="/today" replace />} />
         <Route path="/week" element={<WeekBoard />} />
         <Route path="/timer" element={<Timer />} />
         <Route path="/focus" element={<Navigate to="/timer" replace />} />
@@ -65,6 +67,7 @@ function AuthedApp() {
         <Route path="/stats" element={<Progress />} />
         <Route path="/notes" element={<Notes />} />
         <Route path="/settings" element={<SettingsPage />} />
+        <Route path="/settings/history" element={<TaskHistory />} />
         {CC_DASH_ENABLED && <Route path="/agents" element={<AgentsDashboard />} />}
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>

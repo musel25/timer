@@ -4,95 +4,53 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { Layout } from './Layout';
 
 function renderApp() {
-  return render(
-    <MemoryRouter initialEntries={['/week']}>
-      <Routes>
-        <Route element={<Layout />}>
-          <Route path="/desktops" element={<div>desktops page</div>} />
-          <Route path="/week" element={<div>week page</div>} />
-          <Route path="/timer" element={<div>timer page</div>} />
-          <Route path="/habits" element={<div>habits page</div>} />
-          <Route path="/notes" element={<div>notes page</div>} />
-          <Route path="/stats" element={<div>progress page</div>} />
-          <Route path="/settings" element={<div>settings page</div>} />
-        </Route>
-      </Routes>
-    </MemoryRouter>,
-  );
+  return render(<MemoryRouter initialEntries={['/week']}><Routes><Route element={<Layout />}>
+    <Route path="/today" element={<div>today page</div>} />
+    <Route path="/week" element={<div>week page</div>} />
+    <Route path="/stats" element={<div>progress page</div>} />
+    <Route path="/habits" element={<div>habits page</div>} />
+    <Route path="/timer" element={<div>timer page</div>} />
+    <Route path="/notes" element={<div>notes page</div>} />
+    <Route path="/settings" element={<div>settings page</div>} />
+  </Route></Routes></MemoryRouter>);
 }
 
-describe('Layout number shortcuts', () => {
-  it('jumps to the tab at that position in the sidebar', () => {
+describe('top navigation', () => {
+  it('keeps Today, Week, and Progress directly reachable', () => {
     renderApp();
-    fireEvent.keyDown(window, { key: '2' });
-    expect(screen.getByText('habits page')).toBeDefined();
-    fireEvent.keyDown(window, { key: '4' });
-    expect(screen.getByText('timer page')).toBeDefined();
-    fireEvent.keyDown(window, { key: '3' });
-    expect(screen.getByText('desktops page')).toBeDefined();
-    fireEvent.keyDown(window, { key: '1' });
-    expect(screen.getByText('week page')).toBeDefined();
+    const nav = screen.getByRole('navigation', { name: 'Main navigation' });
+    expect(nav.querySelector('a[href="/today"]')).toBeTruthy();
+    expect(nav.querySelector('a[href="/week"]')).toBeTruthy();
+    fireEvent.click(screen.getByRole('link', { name: 'Progress' }));
+    expect(screen.getByText('progress page')).toBeDefined();
+    expect(nav.querySelector('a[href="/desktops"]')).toBeNull();
   });
 
-  it('ignores digits with no tab, modifier chords, and typing in a field', () => {
+  it('maps number shortcuts to visible tab order and ignores typing', () => {
     renderApp();
-    fireEvent.keyDown(window, { key: '9' });
-    expect(screen.getByText('week page')).toBeDefined();
-    fireEvent.keyDown(window, { key: '3', metaKey: true });
-    expect(screen.getByText('week page')).toBeDefined();
-
+    fireEvent.keyDown(window, { key: '1' });
+    expect(screen.getByText('today page')).toBeDefined();
+    fireEvent.keyDown(window, { key: '4' });
+    expect(screen.getByText('habits page')).toBeDefined();
     const input = document.createElement('input');
-    document.body.appendChild(input);
-    fireEvent.keyDown(input, { key: '3' });
-    expect(screen.getByText('week page')).toBeDefined();
+    document.body.append(input);
+    fireEvent.keyDown(input, { key: '2' });
+    expect(screen.getByText('habits page')).toBeDefined();
     input.remove();
   });
 
-  it('ignores digits while a full-screen overlay is up', () => {
+  it('ignores shortcuts while a dialog is open', () => {
     renderApp();
     const overlay = document.createElement('div');
-    overlay.setAttribute('data-modal', '');
-    document.body.appendChild(overlay);
-    fireEvent.keyDown(window, { key: '3' });
+    overlay.dataset.modal = '';
+    document.body.append(overlay);
+    fireEvent.keyDown(window, { key: '1' });
     expect(screen.getByText('week page')).toBeDefined();
     overlay.remove();
   });
-});
 
-describe('mobile navigation', () => {
-  it('makes Notes reachable through More and closes after navigation', () => {
-    renderApp();
-    const more = screen.getByRole('button', { name: 'More' });
-    expect(more.getAttribute('aria-expanded')).toBe('false');
-    fireEvent.click(more);
-    expect(more.getAttribute('aria-expanded')).toBe('true');
-    const menu = document.getElementById('mobile-more')!;
-    const notes = Array.from(menu.querySelectorAll('a')).find((link) => link.textContent === 'Notes')!;
-    fireEvent.click(notes);
-    expect(screen.getByText('notes page')).toBeDefined();
-    expect(more.getAttribute('aria-expanded')).toBe('false');
-  });
-
-  it('dismisses More with Escape or a click outside', () => {
-    renderApp();
-    const more = screen.getByRole('button', { name: 'More' });
-    fireEvent.click(more);
-    fireEvent.keyDown(document, { key: 'Escape' });
-    expect(more.getAttribute('aria-expanded')).toBe('false');
-    expect(document.activeElement).toBe(more);
-    fireEvent.click(more);
-    fireEvent.pointerDown(document.body);
-    expect(more.getAttribute('aria-expanded')).toBe('false');
-  });
-});
-
-describe('Grind Recall navigation', () => {
-  it('links to the separate app from sidebar and mobile More menu', () => {
+  it('links to Grind Recall from the top bar', () => {
     renderApp();
     expect(screen.getByRole('link', { name: 'Grind Recall' }).getAttribute('href')).toBe('/grind/');
-    fireEvent.click(screen.getByRole('button', { name: 'More' }));
-    const links = screen.getAllByRole('link', { name: 'Grind Recall' });
-    expect(links).toHaveLength(2);
-    for (const link of links) expect(link.getAttribute('href')).toBe('/grind/');
   });
 });
