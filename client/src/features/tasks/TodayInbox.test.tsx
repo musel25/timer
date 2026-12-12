@@ -1,11 +1,26 @@
-import { describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import type { Task } from '../../lib/types';
+import type { Habit, Session, Task } from '../../lib/types';
 import { todayKey } from '../../lib/date';
 import { TodayInbox } from './TodayInbox';
 
 const { saveTask, settleTask } = vi.hoisted(() => ({ saveTask: vi.fn(), settleTask: vi.fn() }));
+const log = vi.fn();
+const createProject = vi.fn();
+const projects = [{ id: 'site', name: 'Website', sortOrder: 1 }];
+const remove = vi.fn();
+const routine: Habit = {
+  id: 'lang', name: 'Languages', kind: 'time', durations: [5, 20], defaultDurationMin: 5,
+  dailyGoalMin: 20, weekendGoalMin: null, vacationGoalMin: 10, hiddenOn: null, archived: false,
+  emoji: 'languages', groupId: null, note: null, sortOrder: 1, createdAt: 0,
+};
+const session: Session = {
+  id: 'recent', habitId: 'lang', type: 'simple', timerId: null, label: null,
+  actualSeconds: 240, plannedSeconds: 240, completed: true, startedAt: Date.now(),
+  endedAt: Date.now(), note: null, createdAt: Date.now(),
+};
+const data = { habits: [] as Habit[], sessions: [] as Session[], rest: false, saving: false, failed: false };
 const task: Task = {
   id: 'one', title: 'Review homepage', notes: 'Check the first viewport',
   date: todayKey(), projectId: 'site', status: 'ready', snoozedUntil: null,
@@ -14,26 +29,162 @@ const task: Task = {
 };
 vi.mock('../../lib/hooks', () => ({
   useTasks: () => ({ data: [task], isLoading: false, isError: false }),
-  useProjects: () => ({ data: [{ id: 'site', name: 'Website', sortOrder: 1 }] }),
-  useHabits: () => ({ data: [] }),
-  useSessions: () => ({ data: [] }),
+  useProjects: () => ({ data: projects }),
+  useHabits: () => ({ data: data.habits }),
+  useSessions: () => ({ data: data.sessions, isError: data.failed }),
+  useRestDays: () => ({ data: data.rest ? [{ date: todayKey() }] : [] }),
+  useVacationDays: () => ({ data: [{ date: todayKey() }] }),
+  useLogSession: () => ({ mutate: log, reset: vi.fn(), isPending: data.saving }),
+  useDeleteSession: () => ({ mutate: remove, reset: vi.fn() }),
+  useCalendarEvents: () => ({ data: [] }),
   useSaveTask: () => ({ mutate: saveTask, isPending: false, isError: false }),
   useToggleTask: () => ({ mutate: settleTask, isPending: false, isError: false }),
-  useSaveProject: () => ({ mutate: vi.fn(), isPending: false, isError: false }),
+  useSaveProject: () => ({ mutate: createProject, isPending: false, isError: false }),
 }));
 
 describe('Today inbox actions', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    task.status = 'ready';
+    projects.length = 1;
+    Object.assign(data, { habits: [routine], sessions: [], rest: false, saving: false, failed: false });
+  });
+
+  it('finishes only the remaining vacation minutes in one click and can undo the latest log', () => {
+    data.sessions = [session];
+    const inbox = <MemoryRouter><TodayInbox /></MemoryRouter>;
+    const { rerender } = render(inbox);
+    const complete = screen.getByRole('button', { name: 'Complete Languages · 6 min' });
+    complete.focus();
+    fireEvent.click(complete);
+    expect(log.mock.calls[0][0]).toMatchObject({ habitId: 'lang', minutes: 6, cadence: 'daily' });
+    fireEvent.click(screen.getByText('Languages'));
+    expect(log).toHaveBeenCalledTimes(1);
+    act(() => log.mock.calls[0][1].onSettled());
+    expect(screen.getByRole('heading', { name: 'Today' })).toBeDefined();
+    data.sessions = [{ ...session, id: 'last', actualSeconds: 360, endedAt: session.endedAt + 1 }, session];
+    rerender(<MemoryRouter><TodayInbox /></MemoryRouter>);
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Undo Languages' }));
+    fireEvent.click(screen.getByText('Languages'));
+    expect(remove).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Undo Languages' }));
+    expect(remove.mock.calls[0][0]).toBe('last');
+  });
+
+  it('checks a simple routine without minutes and keeps structured entries on Today', () => {
+    data.habits = [{ ...routine, kind: 'check' }, { ...routine, name: 'Journal', id: 'j', template: 'journal' }];
+    render(<MemoryRouter><TodayInbox /></MemoryRouter>);
+    fireEvent.click(screen.getByText('Languages'));
+    expect(log.mock.calls[0][0]).toMatchObject({ minutes: 0 });
+    fireEvent.click(screen.getByText('Journal'));
+    expect(screen.getByRole('dialog', { name: 'Log Journal' })).toBeDefined();
+    expect(log).toHaveBeenCalledTimes(1);
+  });
+
+  it('respects rest days, hidden routines and vacation days off', () => {
+    data.habits = [routine, { ...routine, id: 'hide', name: 'Hide', hiddenOn: todayKey() },
+      { ...routine, id: 'off', name: 'Off', vacationGoalMin: 0 }];
+    const { rerender } = render(<MemoryRouter><TodayInbox /></MemoryRouter>);
+    expect(screen.queryByText('Off')).toBeNull();
+    expect(screen.queryByText('Hide')).toBeNull();
+    data.rest = true;
+    rerender(<MemoryRouter><TodayInbox /></MemoryRouter>);
+    expect(screen.queryByText('Languages')).toBeNull();
+  });
+
+  it('prevents a second log during a write or when completions are unavailable', () => {
+    data.saving = true;
+    const { rerender } = render(<MemoryRouter><TodayInbox /></MemoryRouter>);
+    fireEvent.click(screen.getByText('Languages'));
+    expect(log).not.toHaveBeenCalled();
+    data.failed = true;
+    data.saving = false;
+    rerender(<MemoryRouter><TodayInbox /></MemoryRouter>);
+    expect(screen.queryByText('Languages')).toBeNull();
+    expect(screen.getByRole('alert').textContent).toMatch(/routines/i);
+  });
   it('groups a task by project and offers Start, Settle, and timed Snooze', () => {
     render(<MemoryRouter><TodayInbox /></MemoryRouter>);
     expect(screen.getByRole('heading', { name: 'Website' })).toBeDefined();
-    expect(screen.getAllByRole('textbox', { name: 'Add task to Inbox' })).toHaveLength(2);
+    expect(screen.getByRole('textbox', { name: 'Add task to Inbox' })).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: 'Add task to Website' }));
+    const capture = screen.getByRole('textbox', { name: 'Add task to Website' });
+    fireEvent.change(capture, { target: { value: 'Ship' } });
+    fireEvent.submit(capture.closest('form')!);
+    expect(saveTask).toHaveBeenCalledWith({ title: 'Ship', projectId: 'site', date: null }, expect.any(Object));
     expect(screen.getByRole('button', { name: 'Review homepage Check the first viewport' })).toBeDefined();
-    fireEvent.click(screen.getByRole('button', { name: 'Start' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Mark Review homepage in progress' }));
     expect(saveTask).toHaveBeenCalledWith({ id: 'one', status: 'in_progress' });
     fireEvent.keyDown(screen.getByRole('button', { name: 'Snooze Review homepage' }), { key: 'ArrowDown' });
     fireEvent.click(screen.getByRole('menuitem', { name: 'In 1 hour' }));
-    expect(saveTask).toHaveBeenCalledWith(expect.objectContaining({ id: 'one', snoozedUntil: expect.any(Number) }));
+    expect(saveTask).toHaveBeenCalledWith(expect.objectContaining({ id: 'one', snoozedUntil: expect.any(Number) }), expect.any(Object));
     fireEvent.click(screen.getByRole('button', { name: 'Settle Review homepage' }));
     expect(settleTask).toHaveBeenCalledWith({ id: 'one', done: true }, expect.any(Object));
+  });
+  it('can undo a snooze and keeps the undo available until the write succeeds', () => {
+    render(<MemoryRouter><TodayInbox /></MemoryRouter>);
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Snooze Review homepage' }), { key: 'ArrowDown' });
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Tomorrow' }));
+    act(() => saveTask.mock.calls[0][1].onSuccess());
+    expect(screen.getByText(/Snoozed/)).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(saveTask.mock.calls[1][0]).toEqual({ id: 'one', snoozedUntil: null });
+    expect(screen.getByRole('button', { name: 'Undo' })).toBeDefined();
+    act(() => saveTask.mock.calls[1][1].onSuccess());
+    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+  });
+  it('lets a started task return to the ready queue', () => {
+    task.status = 'in_progress';
+    render(<MemoryRouter><TodayInbox /></MemoryRouter>);
+    fireEvent.click(screen.getByRole('button', { name: 'Move Review homepage back to ready' }));
+    expect(saveTask).toHaveBeenCalledWith({ id: 'one', status: 'ready' });
+  });
+  it('can bring a snoozed task back after reopening Today', () => {
+    task.snoozedUntil = Date.now() + 3600000;
+    try {
+      render(<MemoryRouter><TodayInbox /></MemoryRouter>);
+      expect(screen.queryByRole('button', { name: 'Settle Review homepage' })).toBeNull();
+      fireEvent.click(screen.getByText('Snoozed (1)'));
+      fireEvent.click(screen.getByRole('button', { name: 'Bring Review homepage back now' }));
+      expect(saveTask.mock.calls[0][0]).toEqual({ id: 'one', snoozedUntil: null });
+    } finally { task.snoozedUntil = null; }
+  });
+  it('exposes timer and routines without traversing the whole list on narrow screens', () => {
+    render(<MemoryRouter><TodayInbox /></MemoryRouter>);
+    const routines = screen.getByRole('button', { name: /^Routines/ });
+    fireEvent.click(routines);
+    expect(routines.getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(screen.getByRole('button', { name: 'Focus' }));
+    expect(routines.getAttribute('aria-pressed')).toBe('false');
+  });
+  it('offers one-tap fixed habits on the phone inbox and skips structured habits', () => {
+    data.habits = [routine, { ...routine, id: 'notes', name: 'Journal', template: 'journal' }];
+    render(<MemoryRouter><TodayInbox /></MemoryRouter>);
+    fireEvent.click(screen.getByRole('button', { name: 'Quick log Languages · 10 min' }));
+    expect(log.mock.calls[0][0]).toMatchObject({ habitId: 'lang', minutes: 10 });
+    expect(screen.queryByRole('button', { name: /Quick log Journal/ })).toBeNull();
+  });
+  it('lets you add the first task immediately after making a project', () => {
+    render(<MemoryRouter><TodayInbox /></MemoryRouter>);
+    fireEvent.click(screen.getByRole('button', { name: 'Add project' }));
+    fireEvent.change(screen.getByLabelText('Project name'), { target: { value: 'Studio' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create project' }));
+    const project = { id: 'studio', name: 'Studio', sortOrder: 2 };
+    projects.push(project);
+    act(() => createProject.mock.calls[0][1].onSuccess(project));
+    expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Add task to Studio' }));
+  });
+  it('reflects a new settlement immediately without waiting for the snooze clock', () => {
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(session.startedAt - 1000);
+    try {
+      const { rerender } = render(<MemoryRouter><TodayInbox /></MemoryRouter>);
+      clock.mockReturnValue(session.startedAt);
+      Object.assign(task, { done: true, completedAt: session.startedAt });
+      rerender(<MemoryRouter><TodayInbox /></MemoryRouter>);
+      expect(screen.getByText('Today', { selector: 'span' }).parentElement?.textContent).toBe('Today1');
+    } finally {
+      Object.assign(task, { done: false, completedAt: null });
+      clock.mockRestore();
+    }
   });
 });

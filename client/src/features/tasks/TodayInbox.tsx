@@ -1,13 +1,20 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import { Link } from 'react-router-dom';
-import { ArrowUpRight, Check, Clock3, FolderPlus, Play, RotateCcw } from 'lucide-react';
-import { useHabits, useProjects, useSaveProject, useSaveTask, useSessions, useTasks, useToggleTask } from '../../lib/hooks';
-import type { Task } from '../../lib/types';
-import { cadenceOf, isAnchorDay } from '../../lib/cadence';
-import { isPeriodSatisfied } from '../../lib/cadence';
+import { ArrowRight, Check, CircleDashed, CircleDot, Clock3, CornerUpLeft, Folder, FolderPlus, Inbox, Plus, X } from 'lucide-react';
+import { useCalendarEvents, useProjects, useSaveProject, useSaveTask, useTasks, useToggleTask } from '../../lib/hooks';
+import { eventsByDay } from '../../lib/calendar';
+import { EventChip } from '../../components/EventChip';
+import type { Project, Task } from '../../lib/types';
+import { cadenceOf } from '../../lib/cadence';
+import { useRoutines, type Routines } from '../habits/useRoutines';
+import { HabitCard } from '../habits/HabitCard';
+import { cadenceRows } from '../habits/cadenceRows';
+import { TodayTimer } from '../timer/TodayTimer';
+import { taskProgress } from '../stats/taskProgress';
 import { todayKey } from '../../lib/date';
 import { visibleTodayTasks } from './todayModel';
+import { useTaskClock } from './useTaskClock';
 import { QuickAdd } from './QuickAdd';
 import { TaskEditor } from './TaskEditor';
 
@@ -38,12 +45,15 @@ function InboxTask({ task, onOpen, onSettle, onStart, onSnooze, busy, projectNam
   return <div className="today-row">
     <button className="today-settle" type="button" title="Settle task" aria-label={`Settle ${task.title}`} disabled={busy} onClick={onSettle}><Check size={16} /></button>
     <button className="today-task-title" type="button" onClick={onOpen}>
-      <span>{task.title}</span>
+      <span title={task.title}>{task.title}</span>
       {task.notes && <span className="today-task-note">{task.notes}</span>}
     </button>
     {projectName && <span className="today-project-tag">{projectName}</span>}
     {task.date && task.date < todayKey() && <span className="today-overdue">Overdue</span>}
-    {started ? <span className="today-state">In progress</span> : <button className="today-action" type="button" disabled={busy} onClick={onStart}><Play size={13} fill="currentColor" /> Start</button>}
+    <button className="today-action" type="button" disabled={busy} onClick={onStart}
+      title={started ? 'Move back to ready' : 'Mark in progress'} aria-label={started ? `Move ${task.title} back to ready` : `Mark ${task.title} in progress`}>
+      {started ? <><CornerUpLeft size={15}/> Ready</> : <><CircleDashed size={15}/><span className="today-action-label">Mark in progress</span><span className="short-status">Start task</span></>}
+    </button>
     <DropdownMenu.Root>
       <DropdownMenu.Trigger className="today-action today-snooze-trigger" aria-label={`Snooze ${task.title}`} disabled={busy}><Clock3 size={15} /><span className="today-action-label"> Snooze</span></DropdownMenu.Trigger>
       <DropdownMenu.Portal><DropdownMenu.Content className="today-snooze-menu" align="end" sideOffset={5}>{snoozeOptions.map((option) => <DropdownMenu.Item className="today-snooze-option" key={option.label} onSelect={() => onSnooze(option.until())}>{option.label}</DropdownMenu.Item>)}</DropdownMenu.Content></DropdownMenu.Portal>
@@ -51,83 +61,195 @@ function InboxTask({ task, onOpen, onSettle, onStart, onSnooze, busy, projectNam
   </div>;
 }
 
+function ProjectGroup({ project, rows, renderRow, newProject = false }: {
+  project: Project; rows: Task[]; renderRow: (task: Task) => React.ReactNode; newProject?: boolean;
+}) {
+  const [adding, setAdding] = useState(newProject);
+  const trigger = useRef<HTMLButtonElement>(null);
+  return <section className="today-group">
+    <div className="today-group-heading">
+      <Folder size={17}/><h2 title={project.name}>{project.name}</h2><span>{rows.length}</span>
+      <button type="button" aria-label={`Add task to ${project.name}`} title={`Add task to ${project.name}`}
+        ref={trigger} aria-expanded={adding} onClick={() => setAdding(!adding)}>{adding ? <X size={16}/> : <Plus size={17}/>}</button>
+    </div>
+    {rows.map(renderRow)}
+    {adding && <div className="today-capture"><QuickAdd date={null} projectId={project.id} projectName={project.name}
+      onDismiss={() => { setAdding(false); trigger.current?.focus(); }} placeholder={`Add to ${project.name}…`} compact /></div>}
+  </section>;
+}
+
+function QuickRoutines({ routines }: { routines: Routines }) {
+  const fixed = routines.due.filter(h => !h.template && !routines.optional(h));
+  if (!fixed.length || routines.error || routines.loading) return null;
+  return <div className="quick-routines" role="group" aria-label="Quick log routines">
+    {fixed.map(h => {
+      const done = routines.done(h);
+      const amount = routines.amount(h);
+      const label = amount ? `${h.name} · ${+amount.toFixed(2)} min` : `${h.name} · Done`;
+      return <button key={h.id} type="button" disabled={routines.saving} className={done ? 'is-done' : ''}
+        aria-label={done ? `Undo quick log ${h.name}` : `Quick log ${label}`}
+        onClick={() => done ? routines.undo(h) : routines.complete(h)}>
+        <span className="routine-mark">{done && <Check size={14}/>}</span>
+        <span>{done ? `${h.name} · Undo` : label}</span>
+      </button>;
+    })}
+  </div>;
+}
+
+type TaskFeedback = { task: Task; action: 'settled' | 'snoozed' };
+
 export function TodayInbox() {
   const { data: tasks = [], isLoading, isError } = useTasks();
   const { data: projects = [] } = useProjects();
-  const { data: habits = [] } = useHabits();
-  const { data: sessions = [] } = useSessions();
+  const routines = useRoutines();
   const save = useSaveTask();
   const toggle = useToggleTask();
   const projectSave = useSaveProject();
   const [editing, setEditing] = useState<Task | null>(null);
   const [newProject, setNewProject] = useState('');
+  const [createdProject, setCreatedProject] = useState<string>();
   const [addingProject, setAddingProject] = useState(false);
-  const [lastSettled, setLastSettled] = useState<Task | null>(null);
-  const [now, setNow] = useState(Date.now());
-  useEffect(() => {
-    const timer = window.setInterval(() => setNow(Date.now()), 30_000);
-    return () => window.clearInterval(timer);
-  }, []);
-  const today = todayKey();
+  const [feedback, setFeedback] = useState<TaskFeedback[]>([]);
+  const [panel, setPanel] = useState('Tasks');
+  const { now, today } = useTaskClock(tasks);
+  const { data: events = [] } = useCalendarEvents(today, today);
+  const agenda = eventsByDay(events).get(today) ?? [];
+  const stats = taskProgress(tasks, today, now);
   const rows = visibleTodayTasks(tasks, today, now);
+  const snoozed = tasks.filter(t => !t.done && t.archivedAt == null && t.hiddenOn !== today &&
+    (!t.date || t.date <= today) && t.snoozedUntil != null && t.snoozedUntil > now)
+    .sort((a, b) => a.snoozedUntil! - b.snoozedUntil!);
   const groups = [...projects].sort((a, b) => a.sortOrder - b.sortOrder);
-  const readyRows = rows.filter((task) => task.status !== 'in_progress');
+  const byProject = new Map(groups.map(project => [project.id, [] as Task[]]));
+  const ungrouped: Task[] = [];
+  for (const task of rows) {
+    if (task.status !== 'in_progress') (byProject.get(task.projectId ?? '') ?? ungrouped).push(task);
+  }
   const inProgress = rows.filter((task) => task.status === 'in_progress');
-  const ungrouped = readyRows.filter((task) => !task.projectId || !groups.some((p) => p.id === task.projectId));
-  const dueHabits = habits.filter((habit) => !habit.archived && habit.hiddenOn !== today &&
-    (cadenceOf(habit) === 'daily' || isAnchorDay(habit)) &&
-    !isPeriodSatisfied(habit, sessions));
+  const visible = (p: Project) => p.id === createdProject || !!byProject.get(p.id)?.length;
+  const emptyProjects = groups.filter(p => !visible(p));
+  const targets = routines.due.filter(h => !routines.optional(h));
+  const completed = targets.filter(routines.done).length;
+  const busy = save.isPending || toggle.isPending;
+  const last = feedback.at(-1);
+  useEffect(() => {
+    if (!last || busy || save.isError || toggle.isError) return;
+    const timer = window.setTimeout(() => setFeedback([]), 10000);
+    return () => window.clearTimeout(timer);
+  }, [last, busy, save.isError, toggle.isError]);
+  function remember(task: Task, action: TaskFeedback['action']) {
+    setFeedback(prev => [...prev.filter(f => f.task.id !== task.id), { task, action }]);
+  }
+  function undo() {
+    if (!last || busy) return;
+    const { task, action } = last;
+    const onSuccess = () => setFeedback(prev => prev.filter(f => f !== last));
+    if (action === 'settled') toggle.mutate({ id: task.id, done: false }, { onSuccess });
+    else save.mutate({ id: task.id, snoozedUntil: task.snoozedUntil ?? null }, { onSuccess });
+  }
 
   const taskRow = (task: Task) => <InboxTask key={task.id} task={task} busy={save.isPending || toggle.isPending}
     projectName={task.status === 'in_progress' ? groups.find((project) => project.id === task.projectId)?.name : undefined}
     onOpen={() => setEditing(task)}
-    onSettle={() => toggle.mutate({ id: task.id, done: true }, { onSuccess: () => setLastSettled(task) })}
-    onStart={() => save.mutate({ id: task.id, status: 'in_progress' })}
-    onSnooze={(snoozedUntil) => save.mutate({ id: task.id, snoozedUntil })} />;
+    onSettle={() => toggle.mutate({ id: task.id, done: true }, { onSuccess: () => remember(task, 'settled') })}
+    onStart={() => save.mutate({ id: task.id, status: task.status === 'in_progress' ? 'ready' : 'in_progress' })}
+    onSnooze={(snoozedUntil) => save.mutate({ id: task.id, snoozedUntil }, { onSuccess: () => remember(task, 'snoozed') })} />;
 
   return <div className="today-workspace">
     <header className="today-heading">
-      <div><h1>Today</h1><p>{new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}</p></div>
-      <div className="today-heading-actions"><span className="today-count">{rows.length + dueHabits.length} to handle</span><button className="today-add-project" onClick={() => setAddingProject(true)}><FolderPlus size={16} /> Add project</button></div>
+      <div><h1 className="page-title">Today</h1><p>{new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}{!isLoading && !isError && <span>{rows.length} {rows.length === 1 ? 'task' : 'tasks'} open</span>}</p></div>
+      <div className="today-heading-actions"><button className="today-add-project" onClick={() => setAddingProject(true)}><FolderPlus size={16} /> Add project</button></div>
     </header>
-    {addingProject && <form className="today-project-form" onSubmit={(event) => { event.preventDefault(); const name = newProject.trim(); if (!name) return; projectSave.mutate(name, { onSuccess: () => { setNewProject(''); setAddingProject(false); } }); }}>
+    {addingProject && <form className="today-project-form" onSubmit={(event) => {
+      event.preventDefault();
+      const name = newProject.trim();
+      if (!name || projectSave.isPending) return;
+      projectSave.mutate(name, { onSuccess: project => {
+        setNewProject(''); setAddingProject(false); setPanel('Tasks'); setCreatedProject(project.id);
+      } });
+    }}>
       <label htmlFor="new-project">Project name</label><input id="new-project" autoFocus value={newProject} onChange={(event) => setNewProject(event.target.value)} placeholder="New project" />
       <button type="submit" disabled={!newProject.trim() || projectSave.isPending}>Create project</button><button type="button" onClick={() => setAddingProject(false)}>Cancel</button>
       {projectSave.isError && <p role="alert">Could not create project. Try again.</p>}
     </form>}
-    <div className="today-layout">
+    <div className="today-switch" role="group" aria-label="Today view">
+      {['Tasks', 'Routines', 'Focus'].map(name => <button key={name} type="button" aria-pressed={name === panel} onClick={() => setPanel(name)}>
+        {name}{name === 'Routines' && targets.length > 0 && <span> {completed}/{targets.length}</span>}
+      </button>)}
+    </div>
+    {routines.feedback}
+    <div className="today-layout" data-panel={panel}>
       <div className="today-list">
+        <QuickRoutines routines={routines}/>
         {isLoading && <p role="status" className="today-feedback">Loading your tasks…</p>}
         {isError && <p role="alert" className="today-feedback">Tasks could not be loaded. Refresh to try again.</p>}
         {(save.isError || toggle.isError) && <p role="alert" className="today-feedback">That change could not be saved. Try again.</p>}
         {!isLoading && !isError && <>
-          {groups.map((project) => <section className="today-group" key={project.id}>
-            <div className="today-group-heading"><h2>{project.name}</h2><span>{readyRows.filter((task) => task.projectId === project.id).length}</span></div>
-            {readyRows.filter((task) => task.projectId === project.id).map(taskRow)}
-            <div className="today-capture"><QuickAdd date={null} projectId={project.id} placeholder={`Add to ${project.name}…`} compact /></div>
-          </section>)}
+          {groups.filter(visible).map(project =>
+            <ProjectGroup key={project.id} project={project} newProject={project.id === createdProject} rows={byProject.get(project.id)!} renderRow={taskRow}/>)}
           <section className="today-group">
-            <div className="today-group-heading"><h2>Inbox</h2><span>{ungrouped.length}</span></div>
+            <div className="today-group-heading"><Inbox size={17}/><h2>Inbox</h2><span>{ungrouped.length}</span></div>
             {ungrouped.map(taskRow)}
-            {ungrouped.length === 0 && groups.length === 0 && <p className="today-empty">A clear start. Capture the next thing that needs your attention.</p>}
+            {!rows.length && <p className="today-empty">No open tasks. Add one below.</p>}
             <div className="today-capture"><QuickAdd date={null} placeholder="Add a task…" compact /></div>
           </section>
           {inProgress.length > 0 && <section className="today-group">
-            <div className="today-group-heading"><h2>In progress</h2><span>{inProgress.length}</span></div>
+            <div className="today-group-heading"><CircleDot size={17}/><h2>In progress</h2><span>{inProgress.length}</span></div>
             {inProgress.map(taskRow)}
           </section>}
-          {dueHabits.length > 0 && <section className="today-group">
-            <div className="today-group-heading"><h2>Routines</h2><span>{dueHabits.length}</span></div>
-            {dueHabits.map((habit) => <div className="today-row" key={habit.id}>
-              <span className="today-habit-icon"><RotateCcw size={15} /></span>
-              <Link className="today-task-title" to={`/habits/${habit.id}`}><span>{habit.name}</span><span className="today-task-note">Recurring habit</span></Link>
-              <Link className="today-action" to={`/habits/${habit.id}`}>Open <ArrowUpRight size={14} /></Link>
-            </div>)}
-          </section>}
-          {rows.length === 0 && dueHabits.length === 0 && <p className="today-feedback">Everything is settled for today.</p>}
+          {snoozed.length > 0 && <details className="quiet-projects">
+            <summary>Snoozed ({snoozed.length})</summary>
+            <div className="today-group">
+              {snoozed.map(task => <div key={task.id} className="today-row snoozed-row">
+                <button className="today-task-title" type="button" onClick={() => setEditing(task)}>
+                  <span>{task.title}</span><span className="today-task-note">Returns {new Date(task.snoozedUntil!).toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</span>
+                </button>
+                <button className="today-action" type="button" disabled={busy} aria-label={`Bring ${task.title} back now`}
+                  onClick={() => save.mutate({ id: task.id, snoozedUntil: null }, {
+                    onSuccess: () => setFeedback(prev => prev.filter(f => f.task.id !== task.id)),
+                  })}>Bring back now</button>
+              </div>)}
+            </div>
+          </details>}
+          {emptyProjects.length > 0 && <details className="quiet-projects">
+            <summary>Projects with no ready tasks ({emptyProjects.length})</summary>
+            {emptyProjects.map(project => <ProjectGroup key={project.id} project={project} rows={[]} renderRow={taskRow}/>)}
+          </details>}
         </>}
-        {lastSettled && <div className="today-undo" role="status"><span>Settled “{lastSettled.title}”</span><button type="button" onClick={() => { toggle.mutate({ id: lastSettled.id, done: false }); setLastSettled(null); }}>Undo</button></div>}
+        {last && <div className="today-undo" role="status">
+          <span>{last.action === 'settled' ? 'Settled' : 'Snoozed'} “{last.task.title}”</span>
+          <button type="button" disabled={busy} onClick={undo}>Undo</button>
+          <button type="button" aria-label="Dismiss" onClick={() => setFeedback([])}><X size={15}/></button>
+        </div>}
       </div>
+      <section className="routine-panel">
+          <div className="routine-heading"><h2>Routines</h2>
+            {!routines.loading && !routines.error && targets.length > 0 && <span role="status">{completed} of {targets.length} done</span>}
+            <Link to="/habits">Habits <ArrowRight size={14}/></Link>
+          </div>
+          {routines.error ? <p className="routine-feedback" role="alert">Could not load routines. Refresh to try again.</p>
+            : routines.loading ? <p className="routine-feedback" role="status">Loading routines…</p>
+            : routines.due.length === 0 ? <p className="routine-feedback">{routines.rest ? 'Rest day. No daily targets.' : 'No routines due today.'} <Link to="/habits/new">Add a habit</Link></p>
+            : routines.due.map(habit => {
+              const period = cadenceOf(habit) !== 'daily' && cadenceRows([habit], routines.sessions)[0];
+              return <HabitCard key={habit.id} habit={habit} routines={routines}
+                detail={period ? `${period.done} of ${period.target} this ${cadenceOf(habit) === 'weekly' ? 'week' : 'month'}` : routines.optional(habit) ? 'Optional' : undefined}/>;
+            })}
+      </section>
+      <aside className="today-rail">
+        <TodayTimer tasks={rows} />
+        {agenda.length > 0 && <section className="today-agenda">
+          <div className="routine-heading"><h2>Calendar</h2><Link to="/week">Week <ArrowRight size={14}/></Link></div>
+          {agenda.map(event => <EventChip key={event.id} event={event}/>)}
+        </section>}
+        {!isLoading && !isError && (stats.total > 0 || stats.scheduled > 0) && <section className="today-outcomes">
+          <div className="routine-heading"><h2>Last 7 days · tasks settled</h2><Link to="/stats">Progress <ArrowRight size={14}/></Link></div>
+          <div className="settled-week">{stats.days.map(day => <div key={day.date} aria-current={day.date === today ? 'date' : undefined}>
+            <span>{day.date === today ? 'Today' : new Date(`${day.date}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short' })}</span>
+            <strong>{day.count}</strong>
+          </div>)}</div>
+        </section>}
+      </aside>
     </div>
     {editing && <TaskEditor task={editing} onClose={() => setEditing(null)} />}
   </div>;

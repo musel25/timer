@@ -1,0 +1,122 @@
+.today-focus-timer {
+  display: grid;
+  gap: 12px;
+  padding: 14px;
+  min-width: 0;
+  border: 1px solid rgb(var(--ink-600));
+  border-radius: 12px;
+  background: rgb(var(--ink-800));
+  color: rgb(var(--slate-100));
+}
+
+.today-focus-timer__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  column-gap: 12px;
+}
+
+.today-focus-timer__header h2 {
+  font-size: 15px;
+  font-weight: 750;
+}
+
+.today-focus-timer__link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
+  font-size: 12px;
+  font-weight: 650;
+  color: rgb(var(--slate-400));
+  text-decoration: underline;
+  text-decoration-color: rgb(var(--slate-400) / .45);
+  text-underline-offset: 3px;
+}
+
+.today-focus-timer__link:hover { color: rgb(var(--accent-text)); }
+
+.today-focus-timer__duration { min-width: 0; }
+.today-focus-task {
+  min-width: 0;
+  width: 100%;
+  min-height: 38px;
+  padding: 6px 8px;
+  color: rgb(var(--slate-300));
+  background: rgb(var(--ink-800));
+  border: 1px solid rgb(var(--ink-600));
+  border-radius: 8px;
+  font-size: 13px;
+  text-overflow: ellipsis;
+}
+
+.today-focus-timer__duration legend,
+.today-focus-timer__status p {
+  margin-bottom: 5px;
+  font-size: 12px;
+  font-weight: 600;
+  color: rgb(var(--slate-400));
+}
+
+.today-focus-timer__status { min-width: 0; }
+.today-focus-timer__status strong {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.today-focus-timer__options {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.today-focus-timer__options label { position: relative; cursor: pointer; }
+
+.today-focus-timer__options input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+}
+
+.today-focus-timer__options span {
+  display: grid;
+  place-items: center;
+  min-height: 36px;
+  border: 1px solid rgb(var(--ink-600));
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.today-focus-timer__options label:hover span { background: rgb(var(--ink-700)); }
+
+.today-focus-timer__options input:checked + span {
+  border-color: rgb(var(--accent-text) / .65);
+  background: rgb(var(--accent-text) / .08);
+  color: rgb(var(--accent-text));
+  font-weight: 750;
+}
+
+.today-focus-timer__options input:focus-visible + span {
+  outline: 2px solid rgb(var(--accent-text));
+  outline-offset: 2px;
+}
+
+.today-focus-timer__action {
+  justify-self: start;
+  min-height: 38px;
+  padding: 0 14px;
+  border-radius: 8px;
+  background: rgb(var(--brand));
+  color: white;
+  font-size: 13px;
+  font-weight: 750;
+}
+
+.today-focus-timer__action:hover { filter: brightness(1.11); }

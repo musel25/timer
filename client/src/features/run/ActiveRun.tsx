@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { RunSpec } from '../../lib/types';
 import { useSettings } from '../../lib/hooks';
-import { isTypingTarget } from '../../lib/dom';
 import { logSession } from '../../lib/offlineQueue';
 import { buildPhases, totalSeconds, workSeconds } from '../../engine/buildPhases';
 import { seekToElapsed, completedWorkSeconds } from '../../engine/seek';
@@ -24,6 +23,9 @@ export function ActiveRun({
   spec,
   ownerId,
   visible,
+  expanded,
+  onExpand,
+  onMinimize,
   onClose,
   onAgain,
   startedAtEpoch,
@@ -32,6 +34,9 @@ export function ActiveRun({
   spec: RunSpec;
   ownerId: string | null;
   visible: boolean;
+  expanded: boolean;
+  onExpand: (trigger: HTMLElement) => void;
+  onMinimize: () => void;
   onClose: () => void;
   onAgain: (s: RunSpec) => void;
   /** Original wall-clock start (for a resumed run); defaults to now. */
@@ -52,15 +57,17 @@ export function ActiveRun({
   const completedSetIndexesRef = useRef(new Set(phases
     .map((phase, index) => phase.kind === 'work' && index < resumeIndex ? index : -1)
     .filter((index) => index >= 0)));
-  const logged = useRef(false);
+  const loggedFocus = useRef<number | null>(null);
   const [muted, setMuted] = useState(false);
-  // Start minimized so the rest of the app stays usable while a timer runs.
-  const [minimized, setMinimized] = useState(true);
 
   // In focus (Pomodoro) mode we log only completed work time, not breaks.
   function logRun(completed: boolean, totalElapsed: number) {
-    if (logged.current) return;
-    logged.current = true;
+    if (loggedFocus.current !== null) return;
+    // A one-phase countdown is all work. Stopping before the final tick
+    // still earns elapsed focus, without counting prep or interval breaks.
+    const simpleWork = spec.type === 'simple' && phases.every(p => p.kind === 'work' || p.kind === 'finish');
+    const focusSeconds = simpleWork ? totalElapsed : workDoneRef.current;
+    loggedFocus.current = focusSeconds;
     void logSession({
       id: crypto.randomUUID(),
       habitId: spec.habitId ?? null,
@@ -69,7 +76,7 @@ export function ActiveRun({
       type: spec.type,
       plannedSeconds: focusMode ? plannedWork : planned,
       actualSeconds: focusMode ? workDoneRef.current : totalElapsed,
-      focusSeconds: workDoneRef.current,
+      focusSeconds,
       completedSets: completedSetCount(phases, completedSetIndexesRef.current),
       completed,
       startedAt: startedAt.current,
@@ -82,7 +89,7 @@ export function ActiveRun({
   }
 
   const engine = useTimerEngine(phases, {
-    beeps: !muted && (settings?.beeps ?? true),
+    beeps: visible && !muted && (settings?.beeps ?? true),
     voice: visible && !muted && (settings?.voice ?? false),
     resumeElapsedSeconds: resumeElapsed,
     onPhaseComplete: (p, index) => {
@@ -97,6 +104,7 @@ export function ActiveRun({
   // The worker-driven engine also changes phases while another browser tab is open.
   // Keep the phase color while paused; long breaks count as rest too.
   useEffect(() => {
+    if (!visible) return;
     const icon = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
     if (!icon) return;
     const original = icon.getAttribute('href') ?? '/icon.svg';
@@ -108,7 +116,7 @@ export function ActiveRun({
         ? '/icon-rest.svg'
         : original);
     return () => { icon.setAttribute('href', original); };
-  }, [engine.status, engine.phase.kind]);
+  }, [visible, engine.status, engine.phase.kind]);
 
   // Persist a snapshot each displayed second so a foreground run resumes after reload.
   useEffect(() => {
@@ -146,45 +154,27 @@ export function ActiveRun({
     onClose();
   }
 
-  // Keyboard controls (global for the life of the run). ESC minimizes rather
-  // than stopping, so the user can glance at the dashboard without losing the run.
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      // This listener outlives the run screen (mini-player + any tab), so it
-      // must never steal keys from a focused input elsewhere in the app.
-      if (!visible || isTypingTarget(e.target)) return;
-      if (e.key === ' ') { e.preventDefault(); engine.toggle(); }
-      else if (e.key === 'ArrowRight') engine.skipNext();
-      else if (e.key === 'ArrowLeft') engine.skipPrev();
-      else if (e.key === 'Escape' && !minimized && !done) setMinimized(true);
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  });
-
-  // The Done screen always takes over full-screen so the summary is seen.
-  if (minimized && !done) {
-    return (
+  return (
+    <>
       <MiniPlayer
         spec={spec}
         engine={engine}
-        onExpand={() => setMinimized(false)}
+        onExpand={onExpand}
         onStop={stop}
       />
-    );
-  }
-
-  return (
-    <RunScreen
-      spec={spec}
-      engine={engine}
-      muted={muted}
-      onToggleMute={() => setMuted((m) => !m)}
-      workDone={workDoneRef.current}
-      onMinimize={() => setMinimized(true)}
-      onStop={stop}
-      onAgain={() => { onClose(); onAgain(spec); }}
-      onClose={onClose}
-    />
+      {visible && (expanded || done) && (
+        <RunScreen
+          spec={spec}
+          engine={engine}
+          muted={muted}
+          onToggleMute={() => setMuted((m) => !m)}
+          workDone={loggedFocus.current ?? workDoneRef.current}
+          onMinimize={onMinimize}
+          onStop={stop}
+          onAgain={() => { onClose(); onAgain(spec); }}
+          onClose={onClose}
+        />
+      )}
+    </>
   );
 }

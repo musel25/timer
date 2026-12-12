@@ -1,0 +1,234 @@
+/* Habit creation and editing. Flat bordered 12px surfaces on the ink/slate/accent
+   tokens from index.css, so the Night and Day themes both apply without overrides. */
+
+.habit-editor {
+  --habit-editor-danger-text: #be123c;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+  max-width: 36rem;
+  margin: 0 auto;
+}
+
+[data-theme='night'] .habit-editor {
+  --habit-editor-danger-text: #fda4af;
+}
+
+.habit-editor-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 16px;
+  padding-top: 4px;
+}
+
+.habit-editor-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid rgb(var(--ink-600));
+  border-radius: 12px;
+  background: rgb(var(--ink-800));
+}
+
+.habit-editor-fieldset {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.habit-editor-legend {
+  padding: 0;
+  margin-bottom: 2px;
+}
+
+.habit-editor-hint {
+  font-size: 13px;
+  line-height: 1.5;
+  color: rgb(var(--slate-400));
+}
+
+.habit-editor-name-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.habit-editor-name-row .input {
+  min-width: 0;
+}
+
+.habit-editor-icon-toggle {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  border: 1px solid rgb(var(--accent) / 0.25);
+  border-radius: 12px;
+  background: rgb(var(--accent) / 0.1);
+  color: rgb(var(--accent-text));
+  transition: border-color 0.15s;
+}
+
+.habit-editor-icon-toggle[aria-expanded='true'] {
+  border-color: rgb(var(--accent));
+}
+
+.habit-editor-icon-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(40px, 1fr));
+  gap: 6px;
+}
+
+.habit-editor-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 40px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: rgb(var(--ink-700) / 0.7);
+  color: rgb(var(--slate-300));
+  transition: background-color 0.15s, color 0.15s, border-color 0.15s;
+}
+
+.habit-editor-icon:hover {
+  border-color: rgb(var(--ink-600));
+  color: rgb(var(--slate-100));
+}
+
+.habit-editor-icon[aria-pressed='true'] {
+  background: rgb(var(--accent));
+  color: #fff;
+}
+
+.habit-editor-segments {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 6px;
+}
+
+.habit-editor-segments--five {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-auto-flow: row;
+}
+
+.habit-editor-segments--seven {
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  grid-auto-flow: row;
+}
+
+.habit-editor-segments .chip {
+  min-width: 0;
+}
+
+.habit-editor-segments--seven .chip {
+  padding-inline: 4px;
+}
+
+.habit-editor-segments .chip:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.habit-editor-subpanel {
+  display: grid;
+  gap: 18px;
+  padding-top: 18px;
+  border-top: 1px solid rgb(var(--ink-600) / 0.6);
+}
+
+.habit-editor-disclosure {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+  border: 1px solid rgb(var(--ink-600));
+  border-radius: 12px;
+  background: rgb(var(--ink-800));
+  text-align: left;
+  transition: border-color 0.15s;
+}
+
+.habit-editor-disclosure:hover {
+  border-color: rgb(var(--accent) / 0.6);
+}
+
+.habit-editor-disclosure-title {
+  display: block;
+  font-size: 14px;
+  font-weight: 650;
+  color: rgb(var(--slate-100));
+}
+
+.habit-editor-disclosure-summary {
+  display: block;
+  overflow: hidden;
+  margin-top: 2px;
+  font-size: 12px;
+  color: rgb(var(--slate-400));
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.habit-editor-disclosure-chevron {
+  flex: none;
+  color: rgb(var(--slate-400));
+  transition: transform 0.15s;
+}
+
+.habit-editor-disclosure[aria-expanded='true'] .habit-editor-disclosure-chevron {
+  transform: rotate(180deg);
+}
+
+.habit-editor-danger {
+  display: grid;
+  gap: 8px;
+  padding-top: 4px;
+}
+
+.habit-editor-danger-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.habit-editor-delete,
+.habit-editor-error {
+  color: var(--habit-editor-danger-text);
+}
+
+.habit-editor-error {
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.habit-editor button[aria-disabled='true'], .habit-editor-head button:disabled {
+  background: rgb(var(--ink-700));
+  color: rgb(var(--slate-400));
+  box-shadow: none;
+  opacity: 1;
+  cursor: not-allowed;
+}
+
+@media (max-width: 440px) {
+  .habit-editor-segments .chip {
+    min-height: 44px;
+    padding-inline: 4px;
+  }
+
+  .habit-editor-segments--seven {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}

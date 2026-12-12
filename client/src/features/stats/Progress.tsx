@@ -1,205 +1,268 @@
-import type { ReactNode } from 'react';
-import { Flame, Clock, CalendarRange, Sparkles } from 'lucide-react';
-import { useHabits, useRestDays, useSessions, useSettings, useVacationDays } from '../../lib/hooks';
-import { HabitIcon } from '../../lib/habitIcons';
-import { categoryColor, gradient, tint, solid } from '../../lib/palette';
-import { currentStreak, effectiveGoal, focusMinutes, habitStreak, heatmap, minutesByHabitInRange, minutesInRange, todaySummary } from '../../lib/stats';
-import { startOfToday, addDays } from '../../lib/time';
-import { todayKey } from '../../lib/date';
+import { useHabits, useRestDays, useSessions, useSettings, useTasks, useVacationDays } from '../../lib/hooks';
+import { cadenceOf } from '../../lib/cadence';
+import { keyToDate } from '../../lib/date';
+import { currentStreak, effectiveGoal, focusMinutes, habitHeatmap, habitStreak, heatmap, minutesByHabitInRange, minutesInRange, todaySummary } from '../../lib/stats';
+import { addDays, startOfToday } from '../../lib/time';
+import type { Session } from '../../lib/types';
 import { GoalBar } from '../../components/GoalBar';
 import { HabitGrid } from '../../components/HabitGrid';
+import { useTaskClock } from '../tasks/useTaskClock';
+import { taskProgress } from './taskProgress';
+import './progress.css';
 
+const shortDate = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' });
+const weekday = new Intl.DateTimeFormat(undefined, { weekday: 'short' });
+const month = new Intl.DateTimeFormat(undefined, { month: 'short' });
 const WEEKS = 18;
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-// Legend swatch thresholds (minutes) — kept in sync with `intensity`.
 const LEGEND_MIN = [0, 8, 15, 30, 50];
 
 export function Progress() {
-  const { data: sessions = [] } = useSessions();
-  const { data: habits = [] } = useHabits();
-  const { data: settings } = useSettings();
-  const { data: restDayRows = [] } = useRestDays();
-  const { data: vacationRows = [] } = useVacationDays();
-  const restDays = new Set(restDayRows.map((r) => r.date));
-  const vacationDays = new Set(vacationRows.map((r) => r.date));
-  const weekStart = settings?.weekStart ?? 1;
+  const query = useTasks();
+  const { now, today } = useTaskClock(query.data ?? []);
 
-  const streak = currentStreak(sessions, undefined, restDays);
-  const weekAgo = addDays(startOfToday(), -6);
-  const monthAgo = addDays(startOfToday(), -29);
-  const weekMin = minutesInRange(sessions, weekAgo);
-  const monthMin = minutesInRange(sessions, monthAgo);
+  return (
+    <div className="progress-page">
+      <header className="progress-header">
+        <h1 className="page-title">Progress</h1>
+        <p>Settled tasks, focus time, and habit history.</p>
+      </header>
+      <TaskProgress today={today} now={now} query={query} />
+      <ActivityProgress today={today} />
+    </div>
+  );
+}
 
-  const summary = todaySummary(sessions);
-  const byHabit = minutesByHabitInRange(sessions, weekAgo);
-  const ranked = habits
-    .filter((h) => !h.archived)
-    .map((h) => ({
-      h,
-      weekMin: Math.round(byHabit[h.id] ?? 0),
-      minutes: summary.minutesByHabit[h.id] ?? 0,
-      goal: effectiveGoal(h, startOfToday(), vacationDays),
-      streak: habitStreak(h, sessions, restDays, vacationDays),
-    }))
-    .sort((a, b) => Number(b.h.kind !== 'abstain') - Number(a.h.kind !== 'abstain') || b.weekMin - a.weekMin);
+function TaskProgress({ today, now, query }: { today: string; now: number; query: ReturnType<typeof useTasks> }) {
+  const { data: tasks = [], isLoading, isError } = query;
 
-  const todayHabitMin = Math.round(Object.values(summary.minutesByHabit).reduce((a, b) => a + b, 0));
-  const focusWeekMin = Math.round(focusMinutes(sessions, weekAgo));
-  const focusTodayMin = Math.round(focusMinutes(sessions, startOfToday()));
-
-  // Build the activity calendar as week columns (oldest → newest) so month
-  // labels and a today marker can anchor the otherwise abstract grid.
-  const days = heatmap(sessions, WEEKS * 7);
-  const lead = (new Date(days[0].date + 'T00:00:00').getDay() - weekStart + 7) % 7;
-  const cells: (typeof days[number] | null)[] = [...Array(lead).fill(null), ...days];
-  const weeks: (typeof cells)[] = [];
-  for (let i = 0; i < cells.length; i += 7) weeks.push(cells.slice(i, i + 7));
-  const tk = todayKey();
-
-  function intensity(min: number): string {
-    if (min <= 0) return 'rgb(var(--ink-700))';
-    const op = min < 10 ? 0.3 : min < 20 ? 0.5 : min < 40 ? 0.75 : 1;
-    return `rgb(var(--accent) / ${op})`;
+  if (isLoading || isError) {
+    return (
+      <section className="progress-panel" aria-labelledby="progress-task-state">
+        <h2 id="progress-task-state">Task progress</h2>
+        {isError ? (
+          <p role="alert" className="progress-note">Couldn’t load task progress. Check your connection and try again.</p>
+        ) : (
+          <p role="status" className="progress-note">Loading task progress…</p>
+        )}
+      </section>
+    );
   }
 
-  // Month label for a week column: shown once, on the first week whose lead day
-  // falls in a new month.
-  let prevMonth = -1;
-  const weekLabel = (week: (typeof cells)) => {
-    const first = week.find(Boolean);
-    if (!first) return '';
-    const m = new Date(first.date + 'T00:00:00').getMonth();
-    if (m === prevMonth) return '';
-    prevMonth = m;
-    return MONTHS[m];
-  };
+  const { scheduled, settled, snoozed, days, total, overdue, undated } = taskProgress(tasks, today, now);
+  const todayCount = days[6].count;
+  const remaining = scheduled - settled;
+  const peak = Math.max(1, ...days.map(({ count }) => count));
 
   return (
-    <div className="space-y-6">
-      <header className="hero flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="page-title">Progress</h1>
-          <p className="mt-1 text-sm text-slate-300">Logged minutes and streaks over time</p>
+    <div className="progress-columns">
+      <section className="progress-panel progress-schedule" aria-labelledby="progress-today">
+        <div className="progress-section-head">
+          <h2 id="progress-today">Tasks scheduled today</h2>
+          <time dateTime={today}>{shortDate.format(keyToDate(today))}</time>
         </div>
-        {/* The streak is the headline metric of a habit tracker. */}
-        <div className="flex items-center gap-3">
-          <span className="flex h-12 w-12 items-center justify-center rounded-2xl" style={{ backgroundColor: tint('217 144 30', 0.18), color: 'rgb(217 144 30)' }}>
-            <Flame size={24} />
-          </span>
-          <div>
-            <div className="text-3xl font-bold leading-none tabular-nums">{streak}</div>
-            <div className="text-xs text-slate-400">day{streak === 1 ? '' : 's'} in a row</div>
-          </div>
-        </div>
-      </header>
-
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4 md:gap-4">
-        <StatCard rgb="124 92 246" icon={<Sparkles size={18} />} value={`${summary.minutes}m`} label="Today" />
-        <StatCard rgb="58 109 240" icon={<Clock size={18} />} value={`${weekMin}m`} label="This week" />
-        <StatCard rgb="22 160 107" icon={<CalendarRange size={18} />} value={`${monthMin}m`} label="Last 30 days" />
-        <StatCard rgb="20 184 166" icon={<Clock size={18} />} value={`${focusWeekMin}m`} label="Focus / week" />
-      </div>
-
-      <section>
-        <div className="mb-2 flex items-baseline justify-between">
-          <h2 className="label">Minutes per day</h2>
-          <Legend intensity={intensity} />
-        </div>
-        <div className="card overflow-x-auto p-4">
-          <div className="inline-block">
-            <div className="mb-1 flex gap-1">
-              {weeks.map((w, wi) => (
-                <div key={wi} className="w-3.5 shrink-0 text-[10px] leading-none text-slate-500">
-                  <span className="whitespace-nowrap">{weekLabel(w)}</span>
-                </div>
-              ))}
+        <p className="progress-verdict">
+          {scheduled === 0 ? 'No tasks scheduled for today' : remaining === 0 ? 'All scheduled tasks settled' : `${remaining} still to settle`}
+        </p>
+        {scheduled > 0 && (
+          <>
+            <div className="progress-meter" aria-hidden="true">
+              <span style={{ width: `${settled / scheduled * 100}%` }} />
             </div>
-            <div className="flex gap-1">
-              {weeks.map((w, wi) => (
-                <div key={wi} className="flex shrink-0 flex-col gap-1">
-                  {w.map((d, di) =>
-                    d ? (
-                      <div
-                        key={d.date}
-                        title={`${d.date}: ${d.minutes} min`}
-                        className="h-3.5 w-3.5 rounded-[3px]"
-                        style={{
-                          backgroundColor: intensity(d.minutes),
-                          boxShadow: d.date === tk ? '0 0 0 1.5px rgb(var(--accent))' : undefined,
-                        }}
-                      />
-                    ) : (
-                      <div key={`e${wi}-${di}`} className="h-3.5 w-3.5" />
-                    ),
-                  )}
-                </div>
-              ))}
+            <div className="progress-schedule-count">
+              <span>{settled} of {scheduled} settled</span>
+              {snoozed > 0 && <span>{snoozed} snoozed</span>}
             </div>
-          </div>
+          </>
+        )}
+        <div className="progress-note progress-breakdown">
+          <strong>{todayCount} {todayCount === 1 ? 'task' : 'tasks'} settled today</strong>
+          {overdue + undated === 0 ? remaining === 0 && <span>Inbox clear</span> :
+            <span>Outside today’s schedule: <span>{overdue} overdue · {undated} undated</span></span>}
         </div>
       </section>
 
-      <section>
-        <div className="mb-2 flex items-baseline justify-between">
-          <h2 className="label">By habit</h2>
-          <span className="text-xs text-slate-400">Today: {todayHabitMin} min · {focusTodayMin}m focus</span>
+      <section className="progress-panel" aria-labelledby="progress-task-history">
+        <div className="progress-section-head">
+          <h2 id="progress-task-history">Settled in the last 7 days</h2>
+          <span>{shortDate.formatRange(keyToDate(days[0].date), keyToDate(today))}</span>
         </div>
-        <div className="grid gap-3 sm:grid-cols-2">
-          {ranked.map(({ h, weekMin, minutes, goal, streak }) => {
-            const color = categoryColor(h.id);
-            const abstain = h.kind === 'abstain';
-            return (
-              <div key={h.id} className="card p-4">
-                <div className="mb-2.5 flex items-center gap-2.5">
-                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-white" style={{ backgroundImage: gradient(color.rgb) }}>
-                    <HabitIcon name={h.emoji} size={16} />
+        {total === 0 ? (
+          <p className="progress-note">No tasks settled in the last 7 days. Settled tasks appear here even if they had no scheduled date.</p>
+        ) : (
+          <>
+            <p className="progress-history-total">{total} {total === 1 ? 'task' : 'tasks'} settled</p>
+            <ol className="progress-task-days" role="list" aria-label="Tasks settled by local date">
+              {days.map(({ date, count }) => (
+                <li key={date} className={date === today ? 'progress-task-day-current' : undefined}>
+                  <span className="progress-day-count">
+                    {count}<span className="sr-only">{` settled on ${shortDate.format(keyToDate(date))}. `}</span>
                   </span>
-                  <span className="min-w-0 flex-1 truncate text-sm font-semibold">{h.name}</span>
-                  {streak > 0 && (
-                    <span className="flex shrink-0 items-center gap-0.5 text-xs font-medium text-amber-500">
-                      <Flame size={12} />{streak}
-                    </span>
-                  )}
-                </div>
-                {abstain ? (
-                  <div className="text-xs text-slate-400">
-                    {streak > 0 ? `${streak}-day clean streak` : 'No clean streak yet'}
+                  <div className="progress-day-track" aria-hidden="true">
+                    <span style={{ height: `${count / peak * 100}%` }} />
                   </div>
-                ) : goal ? (
-                  <GoalBar done={minutes} goal={goal} rgb={color.rgb} />
-                ) : (
-                  <div className="text-xs text-slate-400">{Math.round(minutes)} min today · no goal set</div>
-                )}
-                {!abstain && <div className="mt-1.5 text-[11px] text-slate-500">{weekMin} min this week</div>}
-                <HabitGrid habit={h} sessions={sessions} weekStart={weekStart} />
-              </div>
-            );
-          })}
-          {ranked.length === 0 && <p className="py-4 text-center text-sm text-slate-500">No habits yet.</p>}
-        </div>
+                  <time dateTime={date} aria-hidden="true">{date === today ? 'Today' : weekday.format(keyToDate(date))}</time>
+                </li>
+              ))}
+            </ol>
+          </>
+        )}
       </section>
     </div>
   );
 }
 
-function Legend({ intensity }: { intensity: (min: number) => string }) {
+function ActivityProgress({ today }: { today: string }) {
+  const sessionQuery = useSessions();
+  const habitQuery = useHabits();
+  const { data: settings } = useSettings();
+  const restQuery = useRestDays();
+  const vacationQuery = useVacationDays();
+  const sessions = sessionQuery.data ?? [];
+  const habits = habitQuery.data ?? [];
+  const restDays = new Set(restQuery.data?.map(({ date }) => date));
+  const vacationDays = new Set(vacationQuery.data?.map(({ date }) => date));
+  const weekStart = settings?.weekStart ?? 1;
+
+  if (sessionQuery.isLoading || sessionQuery.isError) {
+    return (
+      <section className="progress-panel" aria-labelledby="progress-activity">
+        <h2 id="progress-activity">Focus &amp; activity</h2>
+        {sessionQuery.isError ? (
+          <p className="progress-note" role="alert">Couldn’t load focus or habit activity. Check your connection and try again.</p>
+        ) : (
+          <p className="progress-note" role="status">Loading focus and habit activity…</p>
+        )}
+      </section>
+    );
+  }
+
+  const midnight = startOfToday();
+  const last7 = addDays(midnight, -6);
+  const last30 = addDays(midnight, -29);
+  const summary = todaySummary(sessions);
+  const byHabit = minutesByHabitInRange(sessions, last7);
+  const todayHabitMin = Math.round(Object.values(summary.minutesByHabit).reduce((sum, minutes) => sum + minutes, 0));
+  const periods = [
+    { label: 'Today', total: summary.minutes, focus: focusMinutes(sessions, midnight) },
+    { label: 'Last 7 days', total: minutesInRange(sessions, last7), focus: focusMinutes(sessions, last7) },
+    { label: 'Last 30 days', total: minutesInRange(sessions, last30), focus: focusMinutes(sessions, last30) },
+  ];
+  const ranked = habits.filter((habit) => !habit.archived)
+    .map((habit) => ({ habit, recentMinutes: Math.round(byHabit[habit.id] ?? 0) }))
+    .sort((a, b) => Number(a.habit.kind === 'abstain') - Number(b.habit.kind === 'abstain') || b.recentMinutes - a.recentMinutes);
+  const streak = restQuery.isError || restQuery.isLoading ? null : currentStreak(sessions, undefined, restDays);
+  const habitDetailsReady = streak != null && !vacationQuery.isLoading && !vacationQuery.isError;
+
   return (
-    <div className="flex items-center gap-1 text-[10px] text-slate-500">
-      <span>Less</span>
-      {LEGEND_MIN.map((m) => (
-        <span key={m} className="h-3 w-3 rounded-[3px]" style={{ backgroundColor: intensity(m) }} />
-      ))}
-      <span>More</span>
+    <div className="progress-columns progress-activity-columns">
+      <section className="progress-panel" aria-labelledby="progress-activity">
+        <div className="progress-section-head">
+          <h2 id="progress-activity">Focus &amp; activity</h2>
+          {streak != null && <span>{streak ? `${streak}-day activity streak` : 'No activity streak yet'}</span>}
+        </div>
+        <table className="progress-time-table" aria-label="Logged and focus minutes by period">
+          <thead><tr><th scope="col">Period</th><th scope="col">Total time</th><th scope="col">Timer focus</th></tr></thead>
+          <tbody>
+            {periods.map(({ label, total, focus }) => (
+              <tr key={label}>
+                <th scope="row">{label}</th><td>{total} min</td><td>{Math.round(focus)} min</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <ActivityCalendar sessions={sessions} weekStart={weekStart} today={today} />
+      </section>
+
+      <section className="progress-panel" aria-labelledby="progress-habits">
+        <div className="progress-section-head">
+          <h2 id="progress-habits">By habit</h2>
+          {!habitQuery.isError && !habitQuery.isLoading && ranked.length > 0 && <span>{todayHabitMin} min today</span>}
+        </div>
+        {habitQuery.isError ? (
+          <p className="progress-note" role="alert">Couldn’t load habits. Focus and activity are still available.</p>
+        ) : habitQuery.isLoading ? (
+          <p className="progress-note" role="status">Loading habits…</p>
+        ) : ranked.length === 0 ? (
+          <p className="progress-note">No active habits to show. Once you add a habit, you’ll see its history here.</p>
+        ) : (
+          <>
+            {!habitDetailsReady && (
+              <p className="progress-note">{restQuery.isError || vacationQuery.isError ? 'Goals and streaks are unavailable.' : 'Loading goals and streaks…'}</p>
+            )}
+            <ul className="progress-habits" role="list">
+              {ranked.map(({ habit, recentMinutes }) => {
+                const minutes = summary.minutesByHabit[habit.id] ?? 0;
+                const cadence = cadenceOf(habit);
+                const unit = cadence === 'weekly' ? 'week' : cadence === 'monthly' ? 'month' : 'day';
+                const abstain = habit.kind === 'abstain';
+                const logged = habit.kind !== 'time' ? habitHeatmap(sessions, 7, habit.id).filter(d => d.done).length : null;
+                const goal = habitDetailsReady && cadence === 'daily' ? effectiveGoal(habit, midnight, vacationDays) : null;
+                const run = habitDetailsReady ? habitStreak(habit, sessions, restDays, vacationDays) : null;
+
+                return (
+                  <li key={habit.id}>
+                    <div className="progress-section-head">
+                      <h3>{habit.name}</h3>
+                      {run != null && run > 0 && <span>{run}-{unit} {abstain ? 'clean ' : ''}streak</span>}
+                      {run === 0 && abstain && <span>No clean streak yet</span>}
+                    </div>
+                    {logged !== null ? <p>{logged} {logged === 1 ? 'day' : 'days'} logged in the last 7 days</p> : (
+                      <>
+                        {goal ? <GoalBar done={minutes} goal={goal} rgb="var(--accent-text)" /> : <p>{Math.round(minutes)} min today</p>}
+                        <p>{recentMinutes} min in the last 7 days</p>
+                      </>
+                    )}
+                    <HabitGrid habit={habit} sessions={sessions} weekStart={weekStart} />
+                  </li>
+                );
+              })}
+            </ul>
+          </>
+        )}
+      </section>
     </div>
   );
 }
 
-function StatCard({ rgb, icon, value, label }: { rgb: string; icon: ReactNode; value: string; label: string }) {
+function intensity(minutes: number) {
+  if (minutes <= 0) return 'rgb(var(--ink-700))';
+  const opacity = minutes < 10 ? .3 : minutes < 20 ? .5 : minutes < 40 ? .75 : 1;
+  return `rgb(var(--accent-text) / ${opacity})`;
+}
+
+function ActivityCalendar({ sessions, weekStart, today }: { sessions: Session[]; weekStart: number; today: string }) {
+  const days = heatmap(sessions, WEEKS * 7);
+  const lead = (keyToDate(days[0].date).getDay() - weekStart + 7) % 7;
+  const cells = [...Array<null>(lead).fill(null), ...days];
+  const weeks = Array.from({ length: Math.ceil(cells.length / 7) }, (_, index) => cells.slice(index * 7, index * 7 + 7));
+  const firstDates = weeks.map((_, index) => keyToDate(days[Math.max(0, index * 7 - lead)].date));
+
   return (
-    <div className="card p-4" style={{ backgroundImage: `linear-gradient(160deg, ${tint(rgb, 0.16)}, transparent 70%)` }}>
-      <div className="mb-1 flex h-8 w-8 items-center justify-center rounded-lg" style={{ backgroundColor: tint(rgb, 0.18), color: solid(rgb) }}>{icon}</div>
-      <div className="text-2xl font-bold tabular-nums">{value}</div>
-      <div className="text-xs text-slate-400">{label}</div>
-    </div>
+    <figure className="progress-calendar">
+      <figcaption className="progress-section-head">
+        <span>Minutes per day</span>
+        <span>Last {WEEKS} weeks</span>
+      </figcaption>
+      <div className="progress-calendar-weeks" aria-hidden="true">
+        {weeks.map((week, index) => (
+          <div className="progress-calendar-week" key={firstDates[index].getTime()}>
+            <div className="progress-calendar-month">
+              {firstDates[index].getMonth() !== firstDates[index - 1]?.getMonth() && month.format(firstDates[index])}
+            </div>
+            {week.map((day, dayIndex) => day ? (
+              <div
+                key={day.date}
+                className={`progress-calendar-cell${day.date === today ? ' is-today' : ''}`}
+                title={`${day.date}: ${day.minutes} min`}
+                style={{ backgroundColor: intensity(day.minutes) }}
+              />
+            ) : <div key={dayIndex} className="progress-calendar-cell" />)}
+          </div>
+        ))}
+      </div>
+      <div className="progress-legend" aria-hidden="true">
+        Less {LEGEND_MIN.map((minutes) => <span key={minutes} style={{ backgroundColor: intensity(minutes) }} />)} More
+      </div>
+    </figure>
   );
 }

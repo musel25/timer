@@ -30,7 +30,7 @@ class TouchEventPolyfill extends UIEvent {
 (window as any).PointerEvent = PointerEventPolyfill;
 (window as any).TouchEvent = TouchEventPolyfill;
 import { WeekBoard } from './WeekBoard';
-import { todayKey } from '../../lib/date';
+import { addDaysKey, todayKey } from '../../lib/date';
 import type { Task } from '../../lib/types';
 
 const { toggleMutate, saveMutate, taskState } = vi.hoisted(() => ({
@@ -52,7 +52,7 @@ vi.mock('../../lib/hooks', () => ({
   useToggleTask: () => ({ mutate: toggleMutate }),
   useDeleteTask: () => ({ mutate: vi.fn() }),
   useTaskAttachments: () => ({ data: [] }),
-  useProjects: () => ({ data: [] }),
+  useProjects: () => ({ data: [{ id: 'food', name: 'Groceries' }] }),
   useUploadAttachment: () => ({ mutateAsync: vi.fn() }),
   useDeleteAttachment: () => ({ mutate: vi.fn() }),
 }));
@@ -61,9 +61,9 @@ const tasks: Task[] = [
   {
     id: 't1',
     title: 'Buy milk',
+    projectId: 'food',
     notes: null,
     date: todayKey(),
-    projectId: null,
     status: 'ready',
     snoozedUntil: null,
     done: false,
@@ -154,6 +154,17 @@ describe('WeekBoard mouse clicks', () => {
 });
 
 describe('WeekBoard planning controls', () => {
+  it('flags only unfinished overdue work, including in a past week', () => {
+    tasks.push({ ...tasks[0], id: 'past', date: addDaysKey(todayKey(), -7) },
+      { ...tasks[0], id: 'past-done', date: addDaysKey(todayKey(), -7), done: true });
+    try {
+      render(<WeekBoard />);
+      expect(screen.queryByText('Overdue')).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'Previous week' }));
+      fireEvent.click(screen.getByRole('checkbox', { name: 'Show completed' }));
+      expect(screen.getAllByText('Overdue')).toHaveLength(1);
+    } finally { tasks.splice(1); }
+  });
   // Let dnd-kit's post-drag click-capture listener from the sensor tests expire.
   beforeEach(async () => { await new Promise((resolve) => setTimeout(resolve, 60)); });
   it('does not repeat task scheduling instructions below the inbox', () => {
@@ -162,7 +173,8 @@ describe('WeekBoard planning controls', () => {
   });
   it('changes the displayed week and task summary, then returns to this week', () => {
     render(<WeekBoard />);
-    expect(screen.getByText('1 tasks left')).toBeDefined();
+    expect(screen.getByText('1 task left')).toBeDefined();
+    expect(screen.getByText('Groceries')).toBeDefined();
     fireEvent.click(screen.getByRole('button', { name: 'Next week' }));
     expect(screen.queryByText('Buy milk')).toBeNull();
     expect(screen.getByText('0 tasks left')).toBeDefined();
@@ -207,6 +219,8 @@ describe('Inbox access and availability', () => {
     expect(inbox.getAttribute('aria-pressed')).toBe('true');
     expect(screen.getByRole('button', { name: 'Week' }).getAttribute('aria-pressed')).toBe('false');
     expect(document.querySelector('.planner-layout')?.getAttribute('data-mobile-panel')).toBe('inbox');
+    fireEvent.click(screen.getByRole('button', { name: 'This week' }));
+    expect(screen.getByRole('button', { name: 'Week' }).getAttribute('aria-pressed')).toBe('true');
   });
 
   it('does not offer an empty editable board when the task request fails', () => {
