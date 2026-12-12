@@ -30,7 +30,7 @@ describe('Today inbox actions', () => {
     expect(screen.getByRole('button', { name: 'Review homepage Check the first viewport' })).toBeDefined();
     fireEvent.click(screen.getByRole('button', { name: 'Start' }));
     expect(saveTask).toHaveBeenCalledWith({ id: 'one', status: 'in_progress' });
-    fireEvent.click(screen.getByRole('button', { name: 'Snooze Review homepage' }));
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Snooze Review homepage' }), { key: 'ArrowDown' });
     fireEvent.click(screen.getByRole('menuitem', { name: 'In 1 hour' }));
     expect(saveTask).toHaveBeenCalledWith(expect.objectContaining({ id: 'one', snoozedUntil: expect.any(Number) }));
     fireEvent.click(screen.getByRole('button', { name: 'Settle Review homepage' }));

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import { Link } from 'react-router-dom';
 import { ArrowUpRight, Check, Clock3, FolderPlus, Play, RotateCcw } from 'lucide-react';
 import { useHabits, useProjects, useSaveProject, useSaveTask, useSessions, useTasks, useToggleTask } from '../../lib/hooks';
@@ -33,7 +34,6 @@ function InboxTask({ task, onOpen, onSettle, onStart, onSnooze, busy, projectNam
   task: Task; onOpen: () => void; onSettle: () => void; onStart: () => void;
   onSnooze: (until: number) => void; busy: boolean; projectName?: string;
 }) {
-  const [menuOpen, setMenuOpen] = useState(false);
   const started = task.status === 'in_progress';
   return <div className="today-row">
     <button className="today-settle" type="button" title="Settle task" aria-label={`Settle ${task.title}`} disabled={busy} onClick={onSettle}><Check size={16} /></button>
@@ -44,10 +44,10 @@ function InboxTask({ task, onOpen, onSettle, onStart, onSnooze, busy, projectNam
     {projectName && <span className="today-project-tag">{projectName}</span>}
     {task.date && task.date < todayKey() && <span className="today-overdue">Overdue</span>}
     {started ? <span className="today-state">In progress</span> : <button className="today-action" type="button" disabled={busy} onClick={onStart}><Play size={13} fill="currentColor" /> Start</button>}
-    <div className="today-snooze">
-      <button className="today-action" type="button" aria-label={`Snooze ${task.title}`} aria-expanded={menuOpen} disabled={busy} onClick={() => setMenuOpen(!menuOpen)}><Clock3 size={15} /><span className="today-action-label"> Snooze</span></button>
-      {menuOpen && <div className="today-snooze-menu" role="menu">{snoozeOptions.map((option) => <button key={option.label} role="menuitem" type="button" onClick={() => { onSnooze(option.until()); setMenuOpen(false); }}>{option.label}</button>)}</div>}
-    </div>
+    <DropdownMenu.Root>
+      <DropdownMenu.Trigger className="today-action today-snooze-trigger" aria-label={`Snooze ${task.title}`} disabled={busy}><Clock3 size={15} /><span className="today-action-label"> Snooze</span></DropdownMenu.Trigger>
+      <DropdownMenu.Portal><DropdownMenu.Content className="today-snooze-menu" align="end" sideOffset={5}>{snoozeOptions.map((option) => <DropdownMenu.Item className="today-snooze-option" key={option.label} onSelect={() => onSnooze(option.until())}>{option.label}</DropdownMenu.Item>)}</DropdownMenu.Content></DropdownMenu.Portal>
+    </DropdownMenu.Root>
   </div>;
 }
 
