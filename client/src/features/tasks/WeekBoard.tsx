@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import { Archive, ArchiveRestore, Check, ChevronLeft, ChevronRight, Inbox, Repeat2 } from 'lucide-react';
+import { Archive, ArchiveRestore, Check, ChevronLeft, ChevronRight, Inbox } from 'lucide-react';
 import { DndContext, closestCorners, useDroppable, MouseSensor, TouchSensor, useSensor, useSensors } from '@dnd-kit/core';
 import type { DragEndEvent } from '@dnd-kit/core';
 import { SortableContext, useSortable, rectSortingStrategy, verticalListSortingStrategy } from '@dnd-kit/sortable';
@@ -11,7 +11,7 @@ import type { CalendarEvent, Task } from '../../lib/types';
 import { eventsByDay } from '../../lib/calendar';
 import { EventChip } from '../../components/EventChip';
 import { weekDays, todayKey, addDaysKey, keyToDate } from '../../lib/date';
-import { HabitPulse } from '../habits/HabitPulse';
+import { HabitGlance } from '../habits/HabitPulse';
 import { QuickAdd } from './QuickAdd';
 import { TaskEditor } from './TaskEditor';
 
@@ -317,7 +317,7 @@ export function WeekBoard() {
               </>
             )}
           </div>
-          <section className="habit-glance"><div className="mb-5 flex items-center justify-between gap-2"><h2 className="flex items-center gap-2 text-sm font-bold"><Repeat2 size={16} className="text-accent" />Habits today</h2><a href="/habits" className="text-xs font-semibold text-accent hover:underline">View habits</a></div><HabitPulse /></section>
+          <HabitGlance />
           </aside>
         </div>
       </DndContext>}

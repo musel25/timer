@@ -45,16 +45,15 @@ it('opens a current run instead of starting another and disables saved launches 
   expect(screen.getByRole('dialog', { name: 'Timer run' }).textContent).toContain(runningSpec.label);
   expect(loadRun('foreground')).toMatchObject({ spec: runningSpec, startedAtEpoch });
   fireEvent.click(screen.getByRole('button', { name: 'Stop timer' }));
-  expect(document.activeElement).toBe(opener);
-  expect(opener.textContent).toContain('Start');
+  expect(screen.queryByRole('button', { name: 'Open timer' })).toBeNull();
   expect(savedLaunch.disabled).toBe(false);
   fireEvent.click(savedLaunch);
   expect(loadRun('foreground')?.spec.label).toBe(preset.name);
   clear();
 });
 
-describe('Timer quick start', () => {
-  it('allows manual duration changes without minute preset buttons', () => {
+describe('Saved timers', () => {
+  it('offers saved timers without a separate quick start', () => {
     const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
     client.setQueryData(['timers'], []);
     render(
@@ -65,16 +64,10 @@ describe('Timer quick start', () => {
       </QueryClientProvider>,
     );
 
-    expect(screen.queryAllByRole('button', { name: /^\d+m$/ })).toHaveLength(0);
-    const input = screen.getByRole('spinbutton', { name: 'Quick start' }) as HTMLInputElement;
-    expect(input.value).toBe('10');
-    fireEvent.keyDown(screen.getByRole('button', { name: 'Increase Quick start' }), { key: 'Enter' });
-    expect(input.value).toBe('11');
-    fireEvent.keyDown(screen.getByRole('button', { name: 'Decrease Quick start' }), { key: 'Enter' });
-    expect(input.value).toBe('10');
-    fireEvent.change(input, { target: { value: '37' } });
-    fireEvent.blur(input);
-    expect(input.value).toBe('37');
+    expect(screen.getByRole('heading', { name: 'Saved timers' })).toBeDefined();
+    expect(screen.getByRole('link', { name: 'New' }).getAttribute('href')).toBe('/timers/new');
+    expect(screen.queryByRole('spinbutton', { name: 'Quick start' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Start' })).toBeNull();
   });
 });
 

@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
-import { CalendarDays, CheckCheck, Timer, Repeat, BarChart3, StickyNote, Settings, Bot, Code2, type LucideIcon } from 'lucide-react';
+import { CalendarDays, CheckCheck, Timer, Repeat, StickyNote, Settings, Bot, type LucideIcon } from 'lucide-react';
 import { isTypingTarget } from '../lib/dom';
 import { useAgentsOptional } from './agents/AgentsContext';
 import { askingCount } from './agents/sessionView';
@@ -11,7 +11,6 @@ import { RouteContent } from './RouteContent';
 const tabs: { to: string; label: string; icon: LucideIcon }[] = [
   { to: '/today', label: 'Today', icon: CheckCheck },
   { to: '/week', label: 'Week', icon: CalendarDays },
-  { to: '/stats', label: 'Progress', icon: BarChart3 },
   { to: '/habits', label: 'Habits', icon: Repeat },
   { to: '/timer', label: 'Timer', icon: Timer },
   { to: '/notes', label: 'Notes', icon: StickyNote },
@@ -44,7 +43,6 @@ export function Layout() {
           <tab.icon size={16} strokeWidth={1.8} /><span>{tab.label}</span>
           {tab.to === '/agents' && waiting > 0 && <span className="topbar-badge">{waiting}</span>}
         </NavLink>)}
-        <a href="/grind/" className="topbar-link"><Code2 size={16} strokeWidth={1.8} /><span>Grind Recall</span></a>
       </nav>
     </header>
     <main className="app-main"><div className="app-content"><RouteContent><Outlet /></RouteContent></div></main>

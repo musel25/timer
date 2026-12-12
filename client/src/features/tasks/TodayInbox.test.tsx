@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { Link, MemoryRouter } from 'react-router-dom';
 import type { Habit, Session, Task } from '../../lib/types';
 import { todayKey } from '../../lib/date';
 import { TodayInbox } from './TodayInbox';
@@ -37,6 +37,7 @@ vi.mock('../../lib/hooks', () => ({
   useLogSession: () => ({ mutate: log, reset: vi.fn(), isPending: data.saving }),
   useDeleteSession: () => ({ mutate: remove, reset: vi.fn() }),
   useCalendarEvents: () => ({ data: [] }),
+  useTimers: () => ({ data: [] }),
   useSaveTask: () => ({ mutate: saveTask, isPending: false, isError: false }),
   useToggleTask: () => ({ mutate: settleTask, isPending: false, isError: false }),
   useSaveProject: () => ({ mutate: createProject, isPending: false, isError: false }),
@@ -48,6 +49,20 @@ describe('Today inbox actions', () => {
     task.status = 'ready';
     projects.length = 1;
     Object.assign(data, { habits: [routine], sessions: [], rest: false, saving: false, failed: false });
+  });
+
+  it('opens the requested Focus mode on navigation and still lets the user switch panels', () => {
+    render(<MemoryRouter initialEntries={['/today?focus=pomodoro']}>
+      <Link to="/today?focus=countdown">Open countdown</Link>
+      <TodayInbox />
+    </MemoryRouter>);
+    expect(screen.getByRole('button', { name: 'Focus' }).getAttribute('aria-pressed')).toBe('true');
+    expect((screen.getByRole('radio', { name: 'Pomodoro' }) as HTMLInputElement).checked).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Tasks' }));
+    expect(screen.getByRole('button', { name: 'Tasks' }).getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(screen.getByRole('link', { name: 'Open countdown' }));
+    expect(screen.getByRole('button', { name: 'Focus' }).getAttribute('aria-pressed')).toBe('true');
+    expect((screen.getByRole('radio', { name: 'Countdown' }) as HTMLInputElement).checked).toBe(true);
   });
 
   it('finishes only the remaining vacation minutes in one click and can undo the latest log', () => {
@@ -156,6 +171,15 @@ describe('Today inbox actions', () => {
     expect(routines.getAttribute('aria-pressed')).toBe('true');
     fireEvent.click(screen.getByRole('button', { name: 'Focus' }));
     expect(routines.getAttribute('aria-pressed')).toBe('false');
+  });
+  it('groups routines and tasks separately from the habits summary and timer', () => {
+    render(<MemoryRouter><TodayInbox /></MemoryRouter>);
+    const work = screen.getByRole('region', { name: 'Tasks and routines' });
+    const tools = screen.getByRole('complementary', { name: 'Focus and overview' });
+    expect(work.contains(screen.getByRole('heading', { name: 'Routines' }))).toBe(true);
+    expect(work.contains(screen.getByRole('heading', { name: 'Inbox' }))).toBe(true);
+    expect(tools.contains(screen.getByRole('heading', { name: 'Habits today' }))).toBe(true);
+    expect(tools.contains(screen.getByRole('heading', { name: 'Focus timer' }))).toBe(true);
   });
   it('offers one-tap fixed habits on the phone inbox and skips structured habits', () => {
     data.habits = [routine, { ...routine, id: 'notes', name: 'Journal', template: 'journal' }];

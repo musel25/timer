@@ -1,5 +1,9 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render as renderPage, screen, fireEvent } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import type { ReactElement } from 'react';
+
+const render = (page: ReactElement) => renderPage(<MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>{page}</MemoryRouter>);
 
 // jsdom ships neither PointerEvent nor TouchEvent, and without them fireEvent
 // falls back to a bare Event that dnd-kit's sensors ignore — the board would

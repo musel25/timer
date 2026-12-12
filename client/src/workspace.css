@@ -27,29 +27,26 @@
 .today-empty, .today-feedback, .routine-feedback { padding: 18px; color: var(--muted); font-size: 14px; }
 :is(.today-workspace,.habits-workspace,.week-workspace,.habit-dialog) [role='alert'] { color: var(--caution); }
 
-/* The wide layout gives focus and schedule their own column. On laptops
-   they sit above routines, without letting a long inbox push them down. */
-.today-layout, .habits-layout {
+.today-layout {
+  display: grid; align-items: start; gap: 24px clamp(22px, 2.1vw, 48px);
+  grid-template-columns: minmax(0, 1fr) clamp(340px, 28%, 520px);
+}
+.today-work { display: grid; grid-template-columns: minmax(0,1fr); gap: 20px; }
+.habits-layout {
   display: grid; align-items: start; gap: 24px clamp(22px, 2.1vw, 48px);
   grid-template-columns: minmax(0, 1fr) minmax(340px, 34%);
   grid-template-areas: 'tasks tools' 'tasks routines';
   grid-template-rows: auto 1fr;
 }
-.today-list { grid-area: tasks; display: grid; grid-template-columns: minmax(0,1fr); gap: 18px; }
-.routine-panel { grid-area: routines; }
-.today-rail { grid-area: tools; display: grid; grid-template-columns: minmax(0,1fr); gap: 20px; }
+.today-list { display: grid; grid-template-columns: minmax(0,1fr); gap: 18px; }
+.today-rail { display: grid; grid-template-columns: minmax(0,1fr); gap: 20px; }
+.today-rail > .habit-glance { padding: 18px; }
 .today-rail .today-focus-timer__action { justify-self: stretch; }
 .today-rail .today-focus-timer__duration legend { position: absolute; clip-path: inset(50%); }
 .today-rail .today-focus-timer__link { color: var(--link); text-decoration: none; }
 .today-rail .today-focus-timer__link:hover, .routine-heading a:hover { text-decoration: underline; }
 .today-rail .today-focus-timer { padding: 16px 18px 18px; box-shadow: var(--panel-shadow); }
 .today-rail .today-focus-timer__options span { font-size: 13px; }
-@media (min-width: 1690px) {
-  .today-layout {
-    grid-template-columns: minmax(0, 1fr) minmax(400px, 25%) minmax(320px, 20%);
-    grid-template-areas: 'tasks routines tools'; grid-template-rows: auto;
-  }
-}
 @media (min-width: 921px) and (max-width: 1689px) {
   .today-outcomes { display: none; }
   .today-agenda { max-height: 130px; overflow-y: auto; }
@@ -219,7 +216,6 @@
 }
 @media (max-width: 920px) {
   .today-layout, .habits-layout, .planner-inbox { grid-template-columns: minmax(0, 1fr); grid-template-areas: none; grid-template-rows: auto; }
-  .today-list, .today-rail, .routine-panel { grid-area: auto; }
   .today-switch { display: flex; margin-bottom: 16px; }
   .today-switch button { flex: 1 0 auto; padding: 8px; min-height: 38px; }
   .today-switch span { font-size: 12px; }
@@ -230,7 +226,7 @@
   .quick-routines .routine-mark { width: 16px; height: 16px; }
   [data-panel='Tasks'] :is(.today-rail,.routine-panel),
   [data-panel='Routines'] :is(.today-list,.today-rail),
-  [data-panel='Focus'] :is(.today-list,.routine-panel) { display: none; }
+  [data-panel='Focus'] .today-work { display: none; }
   .today-heading, .workspace-heading { margin-bottom: 16px; }
   .today-undo { bottom: calc(94px + env(safe-area-inset-bottom)); left: 16px; }
   .week-days { grid-template-columns: repeat(7,minmax(210px, 42%)); scroll-snap-type: x proximity; }

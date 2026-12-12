@@ -4,7 +4,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { announceAccountChange, clearAccountState } from '../../lib/accountState';
 import { api } from '../../lib/api';
 import { CalendarIntegration } from './CalendarIntegration';
-import { Moon, Sun, Plus } from 'lucide-react';
+import { BarChart3, ChevronRight, Code2, Moon, Sun, Plus } from 'lucide-react';
 import { ACCENTS, THEMES, applyAccent, applyTheme } from '../../lib/theme';
 import { HabitIcon } from '../../lib/habitIcons';
 import {
@@ -68,6 +68,18 @@ export function SettingsPage() {
       <header className="hero">
         <h1 className="page-title">Settings</h1>
       </header>
+
+      <section className="space-y-2" aria-labelledby="settings-tools">
+        <h2 id="settings-tools" className="label">Tools</h2>
+        <div className="card divide-y divide-ink-600">
+          <Link to="/settings/progress" className="flex items-center gap-3 rounded-t-lg p-4 text-sm font-semibold hover:bg-ink-700">
+            <BarChart3 size={17} className="text-accent" /> Progress <ChevronRight className="ml-auto text-slate-400" size={16} />
+          </Link>
+          <a href="/grind/" className="flex items-center gap-3 rounded-b-lg p-4 text-sm font-semibold hover:bg-ink-700">
+            <Code2 size={17} className="text-accent" /> Grind Recall <ChevronRight className="ml-auto text-slate-400" size={16} />
+          </a>
+        </div>
+      </section>
 
       <section className="card space-y-2 p-4">
         <div className="text-sm text-slate-400">Signed in as</div>

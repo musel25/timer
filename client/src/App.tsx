@@ -58,8 +58,8 @@ function AuthedApp() {
         <Route path="/now" element={<Navigate to="/today" replace />} />
         <Route path="/week" element={<WeekBoard />} />
         <Route path="/timer" element={<Timer />} />
-        <Route path="/focus" element={<Navigate to="/timer" replace />} />
-        <Route path="/quick" element={<Navigate to="/timer" replace />} />
+        <Route path="/focus" element={<Navigate to="/today?focus=pomodoro" replace />} />
+        <Route path="/quick" element={<Navigate to="/today?focus=countdown" replace />} />
         <Route path="/habits" element={<Dashboard />} />
         <Route path="/timers" element={<Navigate to="/timer" replace />} />
         <Route path="/timers/new" element={<TimerEditor />} />
@@ -67,9 +67,10 @@ function AuthedApp() {
         <Route path="/habits/new" element={<HabitEditor />} />
         <Route path="/habits/:id" element={<HabitDetail />} />
         <Route path="/habits/:id/edit" element={<HabitEditor />} />
-        <Route path="/stats" element={<Progress />} />
+        <Route path="/stats" element={<Navigate to="/settings/progress" replace />} />
         <Route path="/notes" element={<Notes />} />
         <Route path="/settings" element={<SettingsPage />} />
+        <Route path="/settings/progress" element={<Progress />} />
         <Route path="/settings/history" element={<TaskHistory />} />
         {CC_DASH_ENABLED && <Route path="/agents" element={<AgentsDashboard />} />}
         <Route path="*" element={<Navigate to="/" replace />} />

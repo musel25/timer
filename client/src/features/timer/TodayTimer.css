@@ -36,7 +36,7 @@
 
 .today-focus-timer__link:hover { color: rgb(var(--accent-text)); }
 
-.today-focus-timer__duration { min-width: 0; }
+.today-focus-timer__duration, .today-focus-timer__mode { min-width: 0; }
 .today-focus-task {
   min-width: 0;
   width: 100%;
@@ -70,9 +70,32 @@
 
 .today-focus-timer__options {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 6px;
 }
+
+.today-focus-timer__custom { margin-top: 10px; }
+.today-focus-timer__custom input:focus-visible {
+  outline: 2px solid rgb(var(--accent-text));
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.today-focus-timer__mode .today-focus-timer__options {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 3px;
+  padding: 3px;
+  border: 1px solid rgb(var(--ink-600));
+  border-radius: 9px;
+  background: rgb(var(--ink-700));
+}
+
+.today-focus-timer__mode .today-focus-timer__options span { border-color: transparent; border-radius: 6px; }
+.today-focus-timer__mode .today-focus-timer__options input:not(:checked) + span { color: rgb(var(--slate-400)); }
+.today-focus-timer__mode .today-focus-timer__options input:checked + span { background: rgb(var(--ink-800)); }
+.today-focus-timer__program { display: grid; gap: 5px; }
+.today-focus-timer__program label { font-size: 13px; font-weight: 650; }
+.today-focus-timer__program p { color: rgb(var(--slate-400)); font-size: 13px; }
 
 .today-focus-timer__options label { position: relative; cursor: pointer; }
 

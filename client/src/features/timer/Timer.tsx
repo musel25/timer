@@ -1,7 +1,5 @@
-import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Plus, Play } from 'lucide-react';
-import { Stepper } from '../../components/Stepper';
 import { useDeleteTimer, useSaveTimer, useSessions, useTimers } from '../../lib/hooks';
 import { describeBlock, runSpecFromPreset, type BlockShape } from '../../lib/presets';
 import { studyByDay } from '../../lib/studyTracking';
@@ -9,15 +7,13 @@ import { timerTypeLabel } from '../../lib/timerMeta';
 import { addDays, dayKey, humanDuration, startOfToday } from '../../lib/time';
 import { useRun } from '../run/RunContext';
 import type { TimerPreset } from '../../lib/types';
-import { DEFAULT_QUICK_MINUTES, quickRunSpec } from './quickRun';
 
-/** Unified Timer page: a compact quick-start, then the saved-timers grid (tap to launch). */
 export function Timer() {
   const { data: timers = [] } = useTimers();
   const { data: sessions = [] } = useSessions();
   const del = useDeleteTimer();
   const save = useSaveTimer();
-  const { activeRun, startRun } = useRun();
+  const { activeRun, openRun, startRun } = useRun();
   const active = timers.filter((t) => !t.archived);
 
   return (
@@ -26,9 +22,14 @@ export function Timer() {
         <h1 className="page-title">Timer</h1>
       </header>
 
-      <QuickStart />
-
-      <StudyRecord days={studyByDay(sessions)} />
+      {activeRun && <div className="card flex flex-wrap items-center justify-between gap-4 p-5">
+        <div className="min-w-0">
+          <p className="text-sm text-slate-400">Timer in progress</p>
+          <p className="break-words font-semibold">{activeRun.label}</p>
+        </div>
+        <button type="button" className="btn-accent px-4 py-2" aria-haspopup="dialog"
+          onClick={event => openRun(event.currentTarget)}>Open timer</button>
+      </div>}
 
       <div className="space-y-3">
         <div className="flex items-center justify-between">
@@ -58,6 +59,7 @@ export function Timer() {
           </div>
         )}
       </div>
+      <StudyRecord days={studyByDay(sessions)} />
     </div>
   );
 }
@@ -99,40 +101,6 @@ function StudyRecord({ days }: { days: ReturnType<typeof studyByDay> }) {
         </div>
       )}
     </section>
-  );
-}
-
-function QuickStart() {
-  const { activeRun, openRun, startRun } = useRun();
-  const save = useSaveTimer();
-  const [minutes, setMinutes] = useState(DEFAULT_QUICK_MINUTES);
-
-  function savePreset() {
-    const { type, config } = quickRunSpec(minutes);
-    save.mutate({ name: `${minutes} min`, type, config });
-  }
-
-  return (
-    <div className="card p-5">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        {activeRun ? (
-          <div className="min-w-0">
-            <p className="text-sm text-slate-400">Timer in progress</p>
-            <p className="break-words font-semibold">{activeRun.label}</p>
-          </div>
-        ) : (
-          <Stepper label="Quick start" value={minutes} onChange={setMinutes} min={1} max={180} suffix="min" />
-        )}
-        <div className="flex gap-2">
-          <button type="button" className="btn-accent px-5 py-3 text-base"
-            aria-haspopup={activeRun ? 'dialog' : undefined}
-            onClick={(event) => activeRun ? openRun(event.currentTarget) : startRun(quickRunSpec(minutes))}>
-            {activeRun ? 'Open timer' : <><Play size={18} fill="currentColor" /> Start</>}
-          </button>
-          {!activeRun && <button className="btn-outline px-4 py-3" onClick={savePreset} disabled={save.isPending}>Save</button>}
-        </div>
-      </div>
-    </div>
   );
 }
 

@@ -7,7 +7,6 @@ function renderApp() {
   return render(<MemoryRouter initialEntries={['/week']}><Routes><Route element={<Layout />}>
     <Route path="/today" element={<div>today page</div>} />
     <Route path="/week" element={<div>week page</div>} />
-    <Route path="/stats" element={<div>progress page</div>} />
     <Route path="/habits" element={<div>habits page</div>} />
     <Route path="/timer" element={<div>timer page</div>} />
     <Route path="/notes" element={<div>notes page</div>} />
@@ -16,13 +15,14 @@ function renderApp() {
 }
 
 describe('top navigation', () => {
-  it('keeps Today, Week, and Progress directly reachable', () => {
+  it('keeps daily tools in the top bar and secondary tools out of it', () => {
     renderApp();
     const nav = screen.getByRole('navigation', { name: 'Main navigation' });
     expect(nav.querySelector('a[href="/today"]')).toBeTruthy();
     expect(nav.querySelector('a[href="/week"]')).toBeTruthy();
-    fireEvent.click(screen.getByRole('link', { name: 'Progress' }));
-    expect(screen.getByText('progress page')).toBeDefined();
+    expect(nav.querySelector('a[href="/stats"], a[href="/settings/progress"], a[href="/grind/"]')).toBeNull();
+    fireEvent.click(screen.getByRole('link', { name: 'Settings' }));
+    expect(screen.getByText('settings page')).toBeDefined();
     expect(nav.querySelector('a[href="/desktops"]')).toBeNull();
   });
 
@@ -30,7 +30,7 @@ describe('top navigation', () => {
     renderApp();
     fireEvent.keyDown(window, { key: '1' });
     expect(screen.getByText('today page')).toBeDefined();
-    fireEvent.keyDown(window, { key: '4' });
+    fireEvent.keyDown(window, { key: '3' });
     expect(screen.getByText('habits page')).toBeDefined();
     const input = document.createElement('input');
     document.body.append(input);
@@ -47,10 +47,5 @@ describe('top navigation', () => {
     fireEvent.keyDown(window, { key: '1' });
     expect(screen.getByText('week page')).toBeDefined();
     overlay.remove();
-  });
-
-  it('links to Grind Recall from the top bar', () => {
-    renderApp();
-    expect(screen.getByRole('link', { name: 'Grind Recall' }).getAttribute('href')).toBe('/grind/');
   });
 });
