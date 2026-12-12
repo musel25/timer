@@ -89,6 +89,9 @@ export const sessions = sqliteTable('sessions', {
   type: text('type').notNull(), // 'simple' | 'interval'
   plannedSeconds: integer('planned_seconds').notNull(),
   actualSeconds: integer('actual_seconds').notNull(),
+  // Null on legacy rows: their focus and rest time cannot be split reliably.
+  focusSeconds: integer('focus_seconds'),
+  completedSets: integer('completed_sets'),
   completed: integer('completed', { mode: 'boolean' }).notNull().default(true),
   startedAt: integer('started_at').notNull(),
   endedAt: integer('ended_at').notNull(),
@@ -171,7 +174,7 @@ export const notes = sqliteTable('notes', {
   id: text('id').primaryKey(),
   userId: text('user_id').notNull(),
   text: text('text').notNull(),
-  tags: text('tags', { mode: 'json' }).notNull().$type<string[]>(),
+  tags: text('tags', { mode: 'json' }).notNull().$type<string[]>().default([]),
   pinned: integer('pinned', { mode: 'boolean' }).notNull().default(false),
   /** When the note was moved out of the inbox; null while it's still in it. */
   archivedAt: integer('archived_at'),
@@ -189,9 +192,9 @@ export const desktops = sqliteTable('desktops', {
   /** Project tag; colors the chip via categoryColor(lane). */
   lane: text('lane'),
   description: text('description'),
-  tasks: text('tasks', { mode: 'json' }).notNull().$type<{ id: string; text: string; done: boolean }[]>(),
+  tasks: text('tasks', { mode: 'json' }).notNull().$type<{ id: string; text: string; done: boolean }[]>().default([]),
   /** Append-only journal, newest first. */
-  comments: text('comments', { mode: 'json' }).notNull().$type<{ id: string; text: string; at: number }[]>(),
+  comments: text('comments', { mode: 'json' }).notNull().$type<{ id: string; text: string; at: number }[]>().default([]),
   /** At most one per user — the desktop you are working on (the pinned card). */
   focused: integer('focused', { mode: 'boolean' }).notNull().default(false),
   sortOrder: integer('sort_order').notNull(),

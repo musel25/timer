@@ -1,12 +1,38 @@
 import { scryptSync, randomBytes, timingSafeEqual } from 'node:crypto';
-import { eq } from 'drizzle-orm';
+import { isIP } from 'node:net';
+import { and, eq, ne } from 'drizzle-orm';
 import { getCookie, setCookie, deleteCookie } from 'hono/cookie';
 import type { Context, MiddlewareHandler } from 'hono';
 import { db } from './db';
-import { authSessions } from './schema';
+import { authSessions, users } from './schema';
 
 const COOKIE = 'sid';
 const SESSION_TTL_MS = 90 * 24 * 60 * 60 * 1000; // 90 days
+export const AUTH_ATTEMPT_WINDOW_MS = 15 * 60_000;
+const AUTH_ATTEMPT_LIMIT = 30;
+const MAX_AUTH_ADDRESSES = 10_000;
+const authAttempts = new Map<string, number>();
+let authWindowEnd = 0;
+
+export const authAttemptLimit: MiddlewareHandler = async (c, next) => {
+  const now = Date.now();
+  if (now >= authWindowEnd) {
+    authAttempts.clear();
+    authWindowEnd = now + AUTH_ATTEMPT_WINDOW_MS;
+  }
+
+  // The production proxy replaces X-Real-IP with the connecting address.
+  const forwarded = c.req.header('X-Real-IP');
+  const address = forwarded && isIP(forwarded) ? forwarded : 'local';
+  const attempts = authAttempts.get(address);
+  if ((attempts ?? 0) >= AUTH_ATTEMPT_LIMIT || (attempts === undefined && authAttempts.size >= MAX_AUTH_ADDRESSES)) {
+    c.header('Retry-After', String(Math.ceil((authWindowEnd - now) / 1000)));
+    return c.json({ error: 'try_later' }, 429);
+  }
+
+  authAttempts.set(address, (attempts ?? 0) + 1);
+  await next();
+};
 
 export function hashPassword(password: string): string {
   const salt = randomBytes(16);
@@ -53,6 +79,17 @@ export function destroySession(c: Context): void {
   const id = getCookie(c, COOKIE);
   if (id) db.delete(authSessions).where(eq(authSessions.id, id)).run();
   deleteCookie(c, COOKIE, { path: '/' });
+}
+
+export function changePassword(c: Context, userId: string, password: string): void {
+  const passwordHash = hashPassword(password);
+  const sessionId = getCookie(c, COOKIE) ?? '';
+  db.transaction(tx => {
+    tx.update(users).set({ passwordHash }).where(eq(users.id, userId)).run();
+    tx.delete(authSessions)
+      .where(and(eq(authSessions.userId, userId), ne(authSessions.id, sessionId)))
+      .run();
+  });
 }
 
 export function currentUserId(c: Context): string | null {
