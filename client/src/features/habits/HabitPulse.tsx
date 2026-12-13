@@ -1,7 +1,8 @@
 import { Flame, Repeat2 } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { useHabits, useRestDays, useSessions, useVacationDays } from '../../lib/hooks';
+import { keyToDate } from '../../lib/date';
 import { adherenceDays } from '../../lib/adherence';
+import { HabitWeekTrackerView, useHabitTrackerData } from './HabitWeekTracker';
 import { currentStreak } from '../../lib/stats';
 
 const DAYS = 7;
@@ -25,33 +26,31 @@ function fill(done: number, total: number): string {
  * Minutes are on purpose absent. Minutes are the input; whether the day's
  * habits got done is the outcome, and only the outcome belongs in a glance.
  */
-export function HabitGlance() {
+export function HabitGlance({ trackerDate }: { trackerDate?: string }) {
+  const data = useHabitTrackerData();
+  const showSummary = !trackerDate || data.availability === 'ready';
   return (
     <section className="habit-glance">
       <div className="mb-5 flex items-center justify-between gap-2">
         <h2 className="flex items-center gap-2 text-sm font-bold"><Repeat2 size={16} className="shrink-0 text-accent" />Habits today</h2>
         <Link to="/habits" className="text-xs font-semibold text-accent hover:underline">View habits</Link>
       </div>
-      <HabitPulse />
+      {showSummary && <HabitPulse trackerDate={trackerDate} data={data} />}
+      {trackerDate && <HabitWeekTrackerView today={trackerDate} data={data} compact />}
     </section>
   );
 }
 
-function HabitPulse() {
-  const { data: habits = [] } = useHabits();
-  const { data: sessions = [] } = useSessions();
-  const { data: restDayRows = [] } = useRestDays();
-  const { data: vacationRows = [] } = useVacationDays();
-
-  const restDays = new Set(restDayRows.map((r) => r.date));
-  const vacationDays = new Set(vacationRows.map((r) => r.date));
-  const days = adherenceDays(habits, sessions, DAYS, restDays, vacationDays);
+function HabitPulse({ trackerDate, data }: { trackerDate?: string; data: ReturnType<typeof useHabitTrackerData> }) {
+  const { habits, sessions, restDays, vacationDays } = data;
+  const showWeek = !trackerDate;
+  const days = adherenceDays(habits, sessions, DAYS, restDays, vacationDays, trackerDate ? keyToDate(trackerDate).getTime() : undefined);
   const today = days[days.length - 1];
   const streak = currentStreak(sessions, undefined, restDays);
   const pct = today.total > 0 ? (today.done / today.total) * 100 : 0;
   // Nothing to be faithful to yet (fresh install, or every habit weekly):
   // an empty bar and a row of grey squares would be a reproach for no reason.
-  if (streak === 0 && days.every((d) => d.total === 0)) return <p className="text-xs leading-relaxed text-slate-400">Your daily habit progress will appear here.</p>;
+  if (streak === 0 && days.every((d) => d.total === 0)) return !showWeek ? null : <p className="text-xs leading-relaxed text-slate-400">Your daily habit progress will appear here.</p>;
 
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-3">
@@ -71,7 +70,7 @@ function HabitPulse() {
         </span>
       </span>
 
-      <span className="flex items-center gap-1.5" aria-label="Habit completion over the last 7 days">
+      {showWeek && <span className="flex items-center gap-1.5" aria-label="Habit completion over the last 7 days">
         {days.map((d, i) => (
           <span
             key={d.date}
@@ -83,7 +82,7 @@ function HabitPulse() {
           />
         ))}
         <span className="ml-1 text-[10px] text-slate-500">Last 7 days</span>
-      </span>
+      </span>}
     </div>
   );
 }

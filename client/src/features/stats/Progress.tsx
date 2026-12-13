@@ -1,3 +1,4 @@
+import { queryAvailability } from '../../lib/queryAvailability';
 import { useHabits, useRestDays, useSessions, useSettings, useTasks, useVacationDays } from '../../lib/hooks';
 import { cadenceOf } from '../../lib/cadence';
 import { keyToDate } from '../../lib/date';
@@ -7,7 +8,8 @@ import type { Session } from '../../lib/types';
 import { GoalBar } from '../../components/GoalBar';
 import { HabitGrid } from '../../components/HabitGrid';
 import { useTaskClock } from '../tasks/useTaskClock';
-import { taskProgress } from './taskProgress';
+import { DayMark, HabitWeekTracker, WEEK_LENGTH, dayLabel } from '../habits/HabitWeekTracker';
+import { taskFollowThrough } from './taskProgress';
 import './progress.css';
 
 const shortDate = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' });
@@ -24,90 +26,57 @@ export function Progress() {
     <div className="progress-page">
       <header className="progress-header">
         <h1 className="page-title">Progress</h1>
-        <p>Settled tasks, focus time, and habit history.</p>
+        <p>Your habits, the plans you finished, and your focus time.</p>
       </header>
-      <TaskProgress today={today} now={now} query={query} />
+      <div className="progress-columns progress-overview">
+        <section className="progress-panel" aria-labelledby="progress-habit-tracker">
+          <div className="progress-section-head">
+            <h2 id="progress-habit-tracker">Habit tracker</h2>
+            <span>Last 7 days</span>
+          </div>
+          <div className="progress-tracker"><HabitWeekTracker today={today} /></div>
+        </section>
+        <TaskFollowThrough today={today} now={now} query={query} />
+      </div>
       <ActivityProgress today={today} />
     </div>
   );
 }
 
-function TaskProgress({ today, now, query }: { today: string; now: number; query: ReturnType<typeof useTasks> }) {
-  const { data: tasks = [], isLoading, isError } = query;
-
-  if (isLoading || isError) {
-    return (
-      <section className="progress-panel" aria-labelledby="progress-task-state">
-        <h2 id="progress-task-state">Task progress</h2>
-        {isError ? (
-          <p role="alert" className="progress-note">Couldn’t load task progress. Check your connection and try again.</p>
-        ) : (
-          <p role="status" className="progress-note">Loading task progress…</p>
-        )}
-      </section>
-    );
-  }
-
-  const { scheduled, settled, snoozed, days, total, overdue, undated } = taskProgress(tasks, today, now);
-  const todayCount = days[6].count;
-  const remaining = scheduled - settled;
-  const peak = Math.max(1, ...days.map(({ count }) => count));
+function TaskFollowThrough({ today, now, query }: { today: string; now: number; query: ReturnType<typeof useTasks> }) {
+  const days = taskFollowThrough(query.data ?? [], today, now, WEEK_LENGTH);
+  const plan = days[days.length - 1];
+  const availability = queryAvailability(query);
+  const verdict = !plan.planned ? 'No tasks planned for today'
+    : plan.finished === plan.planned ? 'Today’s plan is done' : 'Today’s plan is still open';
 
   return (
-    <div className="progress-columns">
-      <section className="progress-panel progress-schedule" aria-labelledby="progress-today">
-        <div className="progress-section-head">
-          <h2 id="progress-today">Tasks scheduled today</h2>
-          <time dateTime={today}>{shortDate.format(keyToDate(today))}</time>
-        </div>
-        <p className="progress-verdict">
-          {scheduled === 0 ? 'No tasks scheduled for today' : remaining === 0 ? 'All scheduled tasks settled' : `${remaining} still to settle`}
-        </p>
-        {scheduled > 0 && (
-          <>
-            <div className="progress-meter" aria-hidden="true">
-              <span style={{ width: `${settled / scheduled * 100}%` }} />
-            </div>
-            <div className="progress-schedule-count">
-              <span>{settled} of {scheduled} settled</span>
-              {snoozed > 0 && <span>{snoozed} snoozed</span>}
-            </div>
-          </>
-        )}
-        <div className="progress-note progress-breakdown">
-          <strong>{todayCount} {todayCount === 1 ? 'task' : 'tasks'} settled today</strong>
-          {overdue + undated === 0 ? remaining === 0 && <span>Inbox clear</span> :
-            <span>Outside today’s schedule: <span>{overdue} overdue · {undated} undated</span></span>}
-        </div>
-      </section>
-
-      <section className="progress-panel" aria-labelledby="progress-task-history">
-        <div className="progress-section-head">
-          <h2 id="progress-task-history">Settled in the last 7 days</h2>
-          <span>{shortDate.formatRange(keyToDate(days[0].date), keyToDate(today))}</span>
-        </div>
-        {total === 0 ? (
-          <p className="progress-note">No tasks settled in the last 7 days. Settled tasks appear here even if they had no scheduled date.</p>
-        ) : (
-          <>
-            <p className="progress-history-total">{total} {total === 1 ? 'task' : 'tasks'} settled</p>
-            <ol className="progress-task-days" role="list" aria-label="Tasks settled by local date">
-              {days.map(({ date, count }) => (
-                <li key={date} className={date === today ? 'progress-task-day-current' : undefined}>
-                  <span className="progress-day-count">
-                    {count}<span className="sr-only">{` settled on ${shortDate.format(keyToDate(date))}. `}</span>
-                  </span>
-                  <div className="progress-day-track" aria-hidden="true">
-                    <span style={{ height: `${count / peak * 100}%` }} />
-                  </div>
-                  <time dateTime={date} aria-hidden="true">{date === today ? 'Today' : weekday.format(keyToDate(date))}</time>
-                </li>
-              ))}
-            </ol>
-          </>
-        )}
-      </section>
-    </div>
+    <section className="progress-panel" aria-labelledby="progress-follow-through">
+      <div className="progress-section-head">
+        <h2 id="progress-follow-through">Task follow-through</h2>
+        <span>Last 7 days</span>
+      </div>
+      {availability === 'error' ? <p role="alert" className="progress-note">Couldn’t load task follow-through. Refresh to try again.</p>
+        : availability !== 'ready' ? <p role="status" className="progress-note">{availability === 'offline' ? 'Reconnect to load task follow-through.' : 'Loading task follow-through…'}</p> : <>
+          <p className="progress-verdict">{verdict}</p>
+          <ol className="progress-plan-week" aria-label="Scheduled tasks by day">
+            {days.map(({ date, planned, finished }) => {
+              const state = !planned ? 'off' : finished === planned ? 'done' : date === today ? 'open' : 'missed';
+              const label = state === 'off' ? 'Nothing planned' : state === 'done' ? 'All done' : state === 'open' ? 'Still open' : 'Unfinished';
+              return <li key={date} data-today={date === today || undefined}>
+                <time dateTime={date}>{date === today ? 'Today' : dayLabel(date)}</time>
+                <DayMark date={date} state={state} label={label} />
+              </li>;
+            })}
+          </ol>
+          <ul className="week-mark-legend progress-plan-legend" aria-label="Task follow-through legend">
+            <li><DayMark state="done" label="All done" /> All done</li>
+            <li><DayMark state="missed" label="Unfinished" /> Unfinished</li>
+            <li><DayMark state="off" label="Nothing planned" /> Nothing planned</li>
+          </ul>
+          <p className="progress-note">A day gets a check when every task planned for it was done by the end of that day. Based on your current task dates.</p>
+        </>}
+    </section>
   );
 }
 
@@ -123,14 +92,15 @@ function ActivityProgress({ today }: { today: string }) {
   const vacationDays = new Set(vacationQuery.data?.map(({ date }) => date));
   const weekStart = settings?.weekStart ?? 1;
 
-  if (sessionQuery.isLoading || sessionQuery.isError) {
+  const activityAvailability = queryAvailability(sessionQuery);
+  if (activityAvailability !== 'ready') {
     return (
       <section className="progress-panel" aria-labelledby="progress-activity">
         <h2 id="progress-activity">Focus &amp; activity</h2>
-        {sessionQuery.isError ? (
+        {activityAvailability === 'error' ? (
           <p className="progress-note" role="alert">Couldn’t load focus or habit activity. Check your connection and try again.</p>
         ) : (
-          <p className="progress-note" role="status">Loading focus and habit activity…</p>
+          <p className="progress-note" role="status">{activityAvailability === 'offline' ? 'Reconnect to load focus and habit activity.' : 'Loading focus and habit activity…'}</p>
         )}
       </section>
     );
@@ -150,8 +120,10 @@ function ActivityProgress({ today }: { today: string }) {
   const ranked = habits.filter((habit) => !habit.archived)
     .map((habit) => ({ habit, recentMinutes: Math.round(byHabit[habit.id] ?? 0) }))
     .sort((a, b) => Number(a.habit.kind === 'abstain') - Number(b.habit.kind === 'abstain') || b.recentMinutes - a.recentMinutes);
-  const streak = restQuery.isError || restQuery.isLoading ? null : currentStreak(sessions, undefined, restDays);
-  const habitDetailsReady = streak != null && !vacationQuery.isLoading && !vacationQuery.isError;
+  const streak = queryAvailability(restQuery) === 'ready' ? currentStreak(sessions, undefined, restDays) : null;
+  const habitAvailability = queryAvailability(habitQuery);
+  const goalAvailability = queryAvailability(restQuery, vacationQuery);
+  const habitDetailsReady = goalAvailability === 'ready';
 
   return (
     <div className="progress-columns progress-activity-columns">
@@ -176,18 +148,18 @@ function ActivityProgress({ today }: { today: string }) {
       <section className="progress-panel" aria-labelledby="progress-habits">
         <div className="progress-section-head">
           <h2 id="progress-habits">By habit</h2>
-          {!habitQuery.isError && !habitQuery.isLoading && ranked.length > 0 && <span>{todayHabitMin} min today</span>}
+          {habitAvailability === 'ready' && ranked.length > 0 && <span>{todayHabitMin} min today</span>}
         </div>
-        {habitQuery.isError ? (
+        {habitAvailability === 'error' ? (
           <p className="progress-note" role="alert">Couldn’t load habits. Focus and activity are still available.</p>
-        ) : habitQuery.isLoading ? (
-          <p className="progress-note" role="status">Loading habits…</p>
+        ) : habitAvailability !== 'ready' ? (
+          <p className="progress-note" role="status">{habitAvailability === 'offline' ? 'Reconnect to load habits.' : 'Loading habits…'}</p>
         ) : ranked.length === 0 ? (
           <p className="progress-note">No active habits to show. Once you add a habit, you’ll see its history here.</p>
         ) : (
           <>
             {!habitDetailsReady && (
-              <p className="progress-note">{restQuery.isError || vacationQuery.isError ? 'Goals and streaks are unavailable.' : 'Loading goals and streaks…'}</p>
+              <p className="progress-note">{goalAvailability === 'error' ? 'Goals and streaks are unavailable.' : goalAvailability === 'offline' ? 'Reconnect to load goals and streaks.' : 'Loading goals and streaks…'}</p>
             )}
             <ul className="progress-habits" role="list">
               {ranked.map(({ habit, recentMinutes }) => {
