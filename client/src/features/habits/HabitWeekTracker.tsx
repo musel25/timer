@@ -25,32 +25,19 @@ export function DayMark({ state, label, date }: { state: DayMarkState; label: st
   </span>;
 }
 
-export function useHabitTrackerData() {
-  const habits = useHabits();
-  const sessions = useSessions();
-  const rest = useRestDays();
-  const vacation = useVacationDays();
-  return {
-    availability: queryAvailability(habits, sessions, rest, vacation),
-    habits: habits.data ?? [],
-    sessions: sessions.data ?? [],
-    restDays: new Set(rest.data?.map(row => row.date)),
-    vacationDays: new Set(vacation.data?.map(row => row.date)),
-  };
-}
-
-type TrackerData = ReturnType<typeof useHabitTrackerData>;
-
 export function HabitWeekTracker({ today }: { today: string }) {
-  const data = useHabitTrackerData();
-  return <HabitWeekTrackerView today={today} data={data} />;
-}
-
-export function HabitWeekTrackerView({ today, data, compact = false }: { today: string; data: TrackerData; compact?: boolean }) {
-  const { availability, habits, sessions, restDays, vacationDays } = data;
+  const habitQuery = useHabits();
+  const sessionQuery = useSessions();
+  const restQuery = useRestDays();
+  const vacationQuery = useVacationDays();
+  const availability = queryAvailability(habitQuery, sessionQuery, restQuery, vacationQuery);
   if (availability === 'error') return <p className="habit-tracker-note" role="alert">Couldn’t load the habit tracker.</p>;
   if (availability !== 'ready') return <p className="habit-tracker-note" role="status">{availability === 'offline' ? 'Reconnect to load the habit tracker.' : 'Loading habit tracker…'}</p>;
 
+  const habits = habitQuery.data ?? [];
+  const sessions = sessionQuery.data ?? [];
+  const restDays = new Set(restQuery.data?.map(row => row.date));
+  const vacationDays = new Set(vacationQuery.data?.map(row => row.date));
   const logs = new Map<string, Session[]>();
   for (const session of sessions) {
     if (!session.habitId) continue;
@@ -65,7 +52,7 @@ export function HabitWeekTrackerView({ today, data, compact = false }: { today: 
     .filter(({ days }) => days.some(day => day.total > 0) || days.every(day => day.rest));
   if (!rows.length) return <p className="habit-tracker-note">Daily habits with a goal or check-in will appear here.</p>;
 
-  return <div className={`habit-tracker${compact ? ' habit-tracker-compact' : ''}`}>
+  return <div className="habit-tracker">
     <table aria-label="Daily habit tracker">
       <thead><tr>
         <th scope="col">Daily habit</th>

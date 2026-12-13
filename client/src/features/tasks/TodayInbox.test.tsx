@@ -124,7 +124,7 @@ describe('Today inbox actions', () => {
   it('groups a task by project and offers Start, Settle, and timed Snooze', () => {
     render(<MemoryRouter><TodayInbox /></MemoryRouter>);
     expect(screen.getByRole('heading', { name: 'Website' })).toBeDefined();
-    expect(screen.getByRole('textbox', { name: 'Add task to Inbox' })).toBeDefined();
+    expect(screen.getByRole('textbox', { name: 'Add task to Quick tasks' })).toBeDefined();
     fireEvent.click(screen.getByRole('button', { name: 'Add task to Website' }));
     const capture = screen.getByRole('textbox', { name: 'Add task to Website' });
     fireEvent.change(capture, { target: { value: 'Ship' } });
@@ -175,13 +175,14 @@ describe('Today inbox actions', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Focus' }));
     expect(routines.getAttribute('aria-pressed')).toBe('false');
   });
-  it('groups routines and tasks separately from the habits summary and timer', () => {
+  it('keeps task and routine actions on Today without adding summary cards', () => {
     render(<MemoryRouter><TodayInbox /></MemoryRouter>);
     const work = screen.getByRole('region', { name: 'Tasks and routines' });
     const tools = screen.getByRole('complementary', { name: 'Focus and overview' });
     expect(work.contains(screen.getByRole('heading', { name: 'Routines' }))).toBe(true);
-    expect(work.contains(screen.getByRole('heading', { name: 'Inbox' }))).toBe(true);
-    expect(tools.contains(screen.getByRole('heading', { name: 'Habits today' }))).toBe(true);
+    expect(work.contains(screen.getByRole('heading', { name: 'Quick tasks' }))).toBe(true);
+    expect(screen.queryByRole('heading', { name: 'Habits today' })).toBeNull();
+    expect(screen.getByRole('link', { name: 'Manage habits' }).getAttribute('href')).toBe('/habits');
     expect(tools.contains(screen.getByRole('heading', { name: 'Focus timer' }))).toBe(true);
   });
   it('offers one-tap fixed habits on the phone inbox and skips structured habits', () => {
@@ -191,6 +192,23 @@ describe('Today inbox actions', () => {
     expect(log.mock.calls[0][0]).toMatchObject({ habitId: 'lang', minutes: 10 });
     expect(screen.queryByRole('button', { name: /Quick log Journal/ })).toBeNull();
   });
+  it('puts tasks without a project in Quick tasks regardless of whether they have a date', () => {
+    tasksQuery.mockReturnValue({ data: [
+      { ...task, date: null },
+      { ...task, id: 'dated-quick', title: 'Call the dentist', notes: null, projectId: null },
+      { ...task, id: 'undated-quick', title: 'Pick up laundry', notes: null, projectId: null, date: null },
+    ] });
+    render(<MemoryRouter><TodayInbox /></MemoryRouter>);
+    const quick = within(screen.getByRole('region', { name: 'Quick tasks' }));
+    expect(quick.getByRole('button', { name: 'Call the dentist' })).toBeDefined();
+    expect(quick.getByRole('button', { name: 'Pick up laundry' })).toBeDefined();
+    expect(quick.queryByText(task.title)).toBeNull();
+    const capture = quick.getByRole('textbox', { name: 'Add task to Quick tasks' });
+    fireEvent.change(capture, { target: { value: 'Buy stamps' } });
+    fireEvent.click(quick.getByRole('button', { name: 'Create task in Quick tasks' }));
+    expect(saveTask).toHaveBeenCalledWith({ title: 'Buy stamps', date: null }, expect.any(Object));
+  });
+
   it('lets you add the first task immediately after making a project', () => {
     render(<MemoryRouter><TodayInbox /></MemoryRouter>);
     fireEvent.click(screen.getByRole('button', { name: 'Add project' }));
@@ -201,14 +219,14 @@ describe('Today inbox actions', () => {
     act(() => createProject.mock.calls[0][1].onSuccess(project));
     expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Add task to Studio' }));
   });
-  it('puts all task groups above the routines panel and shows habit tracking in the rail', () => {
+  it('puts all task groups above the routines panel and keeps habit tracking off Today', () => {
     task.status = 'in_progress';
     render(<MemoryRouter><TodayInbox /></MemoryRouter>);
     const routines = screen.getByRole('heading', { name: 'Routines' });
-    for (const name of ['Inbox', 'In progress']) {
+    for (const name of ['Quick tasks', 'In progress']) {
       expect(screen.getByRole('heading', { name }).compareDocumentPosition(routines) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     }
-    expect(screen.getByRole('table', { name: 'Daily habit tracker' })).toBeDefined();
+    expect(screen.queryByRole('table', { name: 'Daily habit tracker' })).toBeNull();
     expect(screen.queryByText(/tasks settled/)).toBeNull();
   });
 
@@ -233,11 +251,10 @@ describe('Today inbox actions', () => {
     expect(screen.queryByRole('heading', { name: 'Nothing on your list' })).toBeNull();
   });
 
-  it('withholds both habit summaries until the logs load', () => {
+  it('keeps an unavailable routine visible as an error without a second summary', () => {
     data.failed = true;
     render(<MemoryRouter><TodayInbox /></MemoryRouter>);
-    expect(screen.getByText('Couldn’t load the habit tracker.')).toBeDefined();
-    expect(screen.queryByText('0/1 done')).toBeNull();
+    expect(routinesPanel().getByRole('alert')).toBeDefined();
     expect(screen.queryByRole('table', { name: 'Daily habit tracker' })).toBeNull();
   });
 

@@ -11,7 +11,6 @@
 .habit-tracker thead th[data-today] { color: rgb(var(--accent-text)); border-radius: 6px 6px 0 0; }
 .habit-tracker tbody tr:last-child td[data-today] { border-radius: 0 0 6px 6px; }
 .habit-tracker-note { color: rgb(var(--slate-400)); font-size: .8125rem; line-height: 1.5; }
-.habit-tracker-compact { margin-top: 12px; padding-top: 10px; border-top: 1px solid rgb(var(--ink-600)); }
 .week-mark {
   display: inline-grid; position: relative; place-items: center; width: min(24px, 100%); height: 24px;
   vertical-align: middle; border-radius: 6px; color: rgb(var(--slate-400)); background: rgb(var(--ink-700));

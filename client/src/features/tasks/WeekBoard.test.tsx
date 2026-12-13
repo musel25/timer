@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { render as renderPage, screen, fireEvent } from '@testing-library/react';
+import { render as renderPage, screen, fireEvent, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import type { ReactElement } from 'react';
 
@@ -45,11 +45,6 @@ const { toggleMutate, saveMutate, taskState } = vi.hoisted(() => ({
 
 vi.mock('../../lib/hooks', () => ({
   useTasks: () => ({ data: tasks, ...taskState }),
-  useSessions: () => ({ data: [] }),
-  useRestDays: () => ({ data: [] }),
-  // The hero's HabitPulse pulls these two as well.
-  useHabits: () => ({ data: [] }),
-  useVacationDays: () => ({ data: [] }),
   useCalendarEvents: () => ({ data: [] }),
   useSaveTask: () => ({ mutate: saveMutate, mutateAsync: saveMutate }),
   useReorderTasks: () => ({ mutate: vi.fn() }),
@@ -216,15 +211,26 @@ describe('Inbox access and availability', () => {
     } finally { tasks.pop(); }
   });
 
-  it('switches mobile panels through explicit pressed buttons', () => {
-    render(<WeekBoard />);
-    const inbox = screen.getByRole('button', { name: 'Inbox (0)' });
-    fireEvent.click(inbox);
-    expect(inbox.getAttribute('aria-pressed')).toBe('true');
-    expect(screen.getByRole('button', { name: 'Week' }).getAttribute('aria-pressed')).toBe('false');
-    expect(document.querySelector('.planner-layout')?.getAttribute('data-mobile-panel')).toBe('inbox');
-    fireEvent.click(screen.getByRole('button', { name: 'This week' }));
-    expect(screen.getByRole('button', { name: 'Week' }).getAttribute('aria-pressed')).toBe('true');
+  it('shows Unscheduled below the week and includes undated tasks with or without a project', () => {
+    tasks.push(
+      { ...tasks[0], id: 'undated-project', title: 'Draft grocery list', date: null },
+      { ...tasks[0], id: 'undated-quick', title: 'Water plants', projectId: null, date: null },
+      { ...tasks[0], id: 'dated-quick', title: 'Pick up laundry', projectId: null },
+    );
+    try {
+      render(<WeekBoard />);
+      const schedule = screen.getByRole('region', { name: 'Week schedule' });
+      const unscheduled = screen.getByRole('region', { name: 'Unscheduled' });
+      expect(schedule.compareDocumentPosition(unscheduled) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(within(unscheduled).getByText('Draft grocery list')).toBeDefined();
+      expect(within(unscheduled).getByText('Groceries')).toBeDefined();
+      expect(within(unscheduled).getByText('Water plants')).toBeDefined();
+      expect(within(schedule).getByText('Pick up laundry')).toBeDefined();
+      expect(within(unscheduled).queryByText('Pick up laundry')).toBeNull();
+      expect(within(unscheduled).getByRole('textbox', { name: 'Add task to Unscheduled' })).toBeDefined();
+      expect(screen.queryByRole('heading', { name: 'Habits today' })).toBeNull();
+      expect(screen.queryByRole('button', { name: /^Inbox/ })).toBeNull();
+    } finally { tasks.splice(1); }
   });
 
   it('does not offer an empty editable board when the task request fails', () => {
@@ -232,7 +238,7 @@ describe('Inbox access and availability', () => {
     try {
       render(<WeekBoard />);
       expect(screen.getByRole('alert')).toBeDefined();
-      expect(screen.queryByRole('button', { name: 'Create inbox task' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Create task in Unscheduled' })).toBeNull();
       expect(screen.queryByText('0 tasks left')).toBeNull();
     } finally { taskState.isError = false; }
   });

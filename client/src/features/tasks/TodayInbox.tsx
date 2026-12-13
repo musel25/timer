@@ -10,7 +10,6 @@ import type { Project, Task } from '../../lib/types';
 import { cadenceOf } from '../../lib/cadence';
 import { useRoutines, type Routines } from '../habits/useRoutines';
 import { HabitCard } from '../habits/HabitCard';
-import { HabitGlance } from '../habits/HabitPulse';
 import { cadenceRows } from '../habits/cadenceRows';
 import { TodayTimer } from '../timer/TodayTimer';
 import { dateToKey, todayKey } from '../../lib/date';
@@ -197,10 +196,14 @@ export function TodayInbox() {
             {rows.length === 0 && <ClearInbox finishedWork={finishedWork} deferredWork={deferredWork} />}
             {groups.filter(visible).map(project =>
               <ProjectGroup key={project.id} project={project} newProject={project.id === createdProject} rows={byProject.get(project.id)!} renderRow={taskRow}/>)}
-            <section className="today-group">
-              <div className="today-group-heading"><Inbox size={17}/><h2>Inbox</h2><span>{ungrouped.length}</span></div>
+            <section className="today-group" aria-labelledby="today-quick-tasks">
+              <div className="today-group-heading">
+                <Inbox size={17} aria-hidden="true" />
+                <div><h2 id="today-quick-tasks">Quick tasks</h2><p className="task-list-description">Tasks without a project.</p></div>
+                <span>{ungrouped.length}</span>
+              </div>
               {ungrouped.map(taskRow)}
-              <div className="today-capture"><QuickAdd date={null} placeholder="Add a task…" compact /></div>
+              <div className="today-capture"><QuickAdd date={null} listName="Quick tasks" placeholder="Add a quick task…" compact /></div>
             </section>
             {inProgress.length > 0 && <section className="today-group">
               <div className="today-group-heading"><CircleDot size={17}/><h2>In progress</h2><span>{inProgress.length}</span></div>
@@ -235,7 +238,7 @@ export function TodayInbox() {
         <section className="routine-panel" aria-labelledby="today-routines">
           <div className="routine-heading"><h2 id="today-routines">Routines</h2>
             {!routines.loading && !routines.error && targets.length > 0 && <span role="status">{completed} of {targets.length} done</span>}
-            <Link to="/habits">Habits <ArrowRight size={14}/></Link>
+            <Link to="/habits">Manage habits <ArrowRight size={14}/></Link>
           </div>
           {routines.error ? <p className="routine-feedback" role="alert">Could not load routines. Refresh to try again.</p>
             : routines.loading ? <p className="routine-feedback" role="status">Loading routines…</p>
@@ -249,7 +252,6 @@ export function TodayInbox() {
       </section>
       <aside className="today-rail" aria-label="Focus and overview">
         <TodayTimer key={focusMode ? locationKey : undefined} initialMode={focusMode} tasks={rows} />
-        <HabitGlance trackerDate={today} />
         {agenda.length > 0 && <section className="today-agenda">
           <div className="routine-heading"><h2>Calendar</h2><Link to="/week">Week <ArrowRight size={14}/></Link></div>
           {agenda.map(event => <EventChip key={event.id} event={event}/>)}
