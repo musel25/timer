@@ -10,23 +10,24 @@ const task = (overrides: Partial<Task>): Task => ({
 });
 
 describe('Today inbox', () => {
-  it('shows ready work before in progress work, including overdue and undated tasks', () => {
+  it('shows ready work before in progress work, including overdue tasks and excluding unscheduled or future tasks', () => {
     const rows = visibleTodayTasks([
-      task({ id: 'progress', status: 'in_progress' }),
+      task({ id: 'progress', date: '2026-12-12', status: 'in_progress' }),
       task({ id: 'future', date: '2026-12-13' }),
+      task({ id: 'unscheduled', date: null }),
       task({ id: 'overdue', date: '2026-12-11' }),
-      task({ id: 'ready' }),
+      task({ id: 'ready', date: '2026-12-12' }),
     ], '2026-12-12', 100);
     expect(rows.map((row) => row.id)).toEqual(['overdue', 'ready', 'progress']);
   });
 
   it('removes settled, archived, and snoozed work until it returns', () => {
     const rows = visibleTodayTasks([
-      task({ id: 'done', done: true }),
-      task({ id: 'archived', archivedAt: 20 }),
-      task({ id: 'sleep', snoozedUntil: 101 }),
-      task({ id: 'hidden', hiddenOn: '2026-12-12' }),
-      task({ id: 'awake', snoozedUntil: 100 }),
+      task({ id: 'done', date: '2026-12-12', done: true }),
+      task({ id: 'archived', date: '2026-12-12', archivedAt: 20 }),
+      task({ id: 'sleep', date: '2026-12-12', snoozedUntil: 101 }),
+      task({ id: 'hidden', date: '2026-12-12', hiddenOn: '2026-12-12' }),
+      task({ id: 'awake', date: '2026-12-12', snoozedUntil: 100 }),
     ], '2026-12-12', 100);
     expect(rows.map((row) => row.id)).toEqual(['awake']);
   });

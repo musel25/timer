@@ -61,8 +61,8 @@ function InboxTask({ task, onOpen, onSettle, onStart, onSnooze, busy, projectNam
   </div>;
 }
 
-function ProjectGroup({ project, rows, renderRow, newProject = false }: {
-  project: Project; rows: Task[]; renderRow: (task: Task) => React.ReactNode; newProject?: boolean;
+function ProjectGroup({ project, rows, renderRow, today, newProject = false }: {
+  project: Project; rows: Task[]; renderRow: (task: Task) => React.ReactNode; today: string; newProject?: boolean;
 }) {
   const [adding, setAdding] = useState(newProject);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -73,7 +73,7 @@ function ProjectGroup({ project, rows, renderRow, newProject = false }: {
         ref={trigger} aria-expanded={adding} onClick={() => setAdding(!adding)}>{adding ? <X size={16}/> : <Plus size={17}/>}</button>
     </div>
     {rows.map(renderRow)}
-    {adding && <div className="today-capture"><QuickAdd date={null} projectId={project.id} projectName={project.name}
+    {adding && <div className="today-capture"><QuickAdd date={today} projectId={project.id} projectName={project.name}
       onDismiss={() => { setAdding(false); trigger.current?.focus(); }} placeholder={`Add to ${project.name}…`} compact /></div>}
   </section>;
 }
@@ -123,7 +123,7 @@ export function TodayInbox() {
   const agenda = eventsByDay(events).get(today) ?? [];
   const rows = visibleTodayTasks(tasks, today, now);
   const snoozed = tasks.filter(t => !t.done && t.archivedAt == null && t.hiddenOn !== today &&
-    (!t.date || t.date <= today) && t.snoozedUntil != null && t.snoozedUntil > now)
+    t.date != null && t.date <= today && t.snoozedUntil != null && t.snoozedUntil > now)
     .sort((a, b) => a.snoozedUntil! - b.snoozedUntil!);
   const finishedWork = tasks.some(task => task.done && task.completedAt != null && dateToKey(new Date(task.completedAt)) === today);
   const deferredWork = snoozed.length > 0;
@@ -195,7 +195,7 @@ export function TodayInbox() {
           {taskAvailability === 'ready' && <>
             {rows.length === 0 && <ClearInbox finishedWork={finishedWork} deferredWork={deferredWork} />}
             {groups.filter(visible).map(project =>
-              <ProjectGroup key={project.id} project={project} newProject={project.id === createdProject} rows={byProject.get(project.id)!} renderRow={taskRow}/>)}
+              <ProjectGroup key={project.id} project={project} today={today} newProject={project.id === createdProject} rows={byProject.get(project.id)!} renderRow={taskRow}/>)}
             <section className="today-group" aria-labelledby="today-quick-tasks">
               <div className="today-group-heading">
                 <Inbox size={17} aria-hidden="true" />
@@ -203,7 +203,7 @@ export function TodayInbox() {
                 <span>{ungrouped.length}</span>
               </div>
               {ungrouped.map(taskRow)}
-              <div className="today-capture"><QuickAdd date={null} listName="Quick tasks" placeholder="Add a quick task…" compact /></div>
+              <div className="today-capture"><QuickAdd date={today} listName="Quick tasks" placeholder="Add a quick task…" compact /></div>
             </section>
             {inProgress.length > 0 && <section className="today-group">
               <div className="today-group-heading"><CircleDot size={17}/><h2>In progress</h2><span>{inProgress.length}</span></div>
@@ -225,7 +225,7 @@ export function TodayInbox() {
             </details>}
             {emptyProjects.length > 0 && <details className="quiet-projects">
               <summary>Projects with no ready tasks ({emptyProjects.length})</summary>
-              {emptyProjects.map(project => <ProjectGroup key={project.id} project={project} rows={[]} renderRow={taskRow}/>)}
+              {emptyProjects.map(project => <ProjectGroup key={project.id} project={project} today={today} rows={[]} renderRow={taskRow}/>)}
             </details>}
           </>}
           {last && <div className="today-undo" role="status">
