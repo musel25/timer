@@ -144,7 +144,7 @@ export function TaskEditor({ task, onClose }: { task: Task; onClose: () => void 
         <label className="block space-y-1.5"><span className="label">Project</span><select className="input" value={projectId} onChange={(event) => setProjectId(event.target.value)}><option value="">No project</option>{projects.map((project) => <option key={project.id} value={project.id}>{project.name}</option>)}</select></label>
         {actionError && <p role="alert" className="text-sm text-rose-400">{actionError}</p>}
         <div className="flex items-center justify-between pt-1">
-          <button type="button" disabled={del.isPending || save.isPending} className="btn-outline text-rose-500" onClick={async () => { if (!confirm('Delete this task?')) return; try { await del.mutateAsync(task.id); onClose(); } catch { setActionError('Could not delete this task. Please try again.'); } }}>Delete</button>
+          <button type="button" disabled={del.isPending || save.isPending} className="btn-outline text-rose-500" onClick={async () => { try { await del.mutateAsync(task.id); onClose(); } catch { setActionError('Could not delete this task. Please try again.'); } }}>Delete</button>
           <div className="flex gap-2">
             <button type="button" className="btn-ghost" onClick={onClose}>Cancel</button>
             <button type="submit" className="btn-accent" disabled={save.isPending || del.isPending || !title.trim()}>{save.isPending ? 'Saving…' : 'Save'}</button>

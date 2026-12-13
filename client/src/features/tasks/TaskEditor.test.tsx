@@ -3,10 +3,10 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { TaskEditor } from './TaskEditor';
 import type { Task } from '../../lib/types';
 
-const { save, attachmentData } = vi.hoisted(() => ({ save: vi.fn(), attachmentData: { current: [] as { id: string }[] } }));
+const { save, del, attachmentData } = vi.hoisted(() => ({ save: vi.fn(), del: vi.fn(), attachmentData: { current: [] as { id: string }[] } }));
 vi.mock('../../lib/hooks', () => ({
   useSaveTask: () => ({ mutateAsync: save }),
-  useDeleteTask: () => ({ mutateAsync: vi.fn() }),
+  useDeleteTask: () => ({ mutateAsync: del }),
   useTaskAttachments: () => ({ data: attachmentData.current }),
   useUploadAttachment: () => ({ mutateAsync: vi.fn() }),
   useDeleteAttachment: () => ({ mutate: vi.fn() }),
@@ -19,7 +19,7 @@ const task: Task = {
 };
 
 describe('Task editor keyboard and recovery', () => {
-  beforeEach(() => { save.mockReset(); attachmentData.current = []; });
+  beforeEach(() => { save.mockReset(); del.mockReset(); attachmentData.current = []; });
 
   it('closes on Escape and returns focus to the task that opened it', () => {
     const trigger = document.createElement('button');
@@ -65,6 +65,19 @@ describe('Task editor keyboard and recovery', () => {
     fireEvent.change(screen.getByLabelText('Project'), { target: { value: 'p1' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(save).toHaveBeenCalledWith(expect.objectContaining({ projectId: 'p1' })));
+  });
+
+  it('deletes a task immediately without a confirmation dialog', async () => {
+    del.mockResolvedValue({ ok: true });
+    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    const close = vi.fn();
+    try {
+      render(<TaskEditor task={task} onClose={close} />);
+      fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+      await waitFor(() => expect(del).toHaveBeenCalledWith(task.id));
+      expect(confirmSpy).not.toHaveBeenCalled();
+      expect(close).toHaveBeenCalledOnce();
+    } finally { confirmSpy.mockRestore(); }
   });
 });
 

@@ -1,9 +1,11 @@
 import { queryAvailability } from '../../lib/queryAvailability';
 import { useEffect, useRef, useState } from 'react';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
+import { DndContext, DragOverlay, MouseSensor, TouchSensor, closestCorners, pointerWithin, useDraggable, useDroppable, useSensor, useSensors } from '@dnd-kit/core';
+import type { DragEndEvent } from '@dnd-kit/core';
 import { Link, useLocation } from 'react-router-dom';
 import { ArrowRight, Check, CheckCheck, CircleDashed, CircleDot, Clock3, CornerUpLeft, Folder, FolderPlus, Inbox, Plus, X } from 'lucide-react';
-import { useCalendarEvents, useProjects, useSaveProject, useSaveTask, useTasks, useToggleTask } from '../../lib/hooks';
+import { useCalendarEvents, useDeleteProject, useProjects, useSaveProject, useSaveTask, useTasks, useToggleTask } from '../../lib/hooks';
 import { eventsByDay } from '../../lib/calendar';
 import { EventChip } from '../../components/EventChip';
 import type { Project, Task } from '../../lib/types';
@@ -13,7 +15,7 @@ import { HabitCard } from '../habits/HabitCard';
 import { cadenceRows } from '../habits/cadenceRows';
 import { TodayTimer } from '../timer/TodayTimer';
 import { dateToKey, todayKey } from '../../lib/date';
-import { visibleTodayTasks } from './todayModel';
+import { TODAY_PROGRESS_DROP, TODAY_QUICK_DROP, todayDropUpdate, todayProjectDrop, visibleTodayTasks } from './todayModel';
 import { useTaskClock } from './useTaskClock';
 import { QuickAdd } from './QuickAdd';
 import { TaskEditor } from './TaskEditor';
@@ -37,22 +39,30 @@ function nextMonday() {
   return nextDay(((8 - date.getDay()) % 7) || 7);
 }
 
-function InboxTask({ task, onOpen, onSettle, onStart, onSnooze, busy, projectName }: {
+function DroppableGroup({ id, ariaLabelledBy, children }: { id: string; ariaLabelledBy?: string; children: React.ReactNode }) {
+  const { setNodeRef, isOver } = useDroppable({ id });
+  return <section ref={setNodeRef} className={`today-group${isOver ? ' is-drop-target' : ''}`} aria-labelledby={ariaLabelledBy}>{children}</section>;
+}
+
+function InboxTask({ task, onOpen, onSettle, onStart, onSnooze, busy, projectName, dragHappened }: {
   task: Task; onOpen: () => void; onSettle: () => void; onStart: () => void;
   onSnooze: (until: number) => void; busy: boolean; projectName?: string;
+  dragHappened: React.MutableRefObject<boolean>;
 }) {
+  const { listeners, setNodeRef, isDragging } = useDraggable({ id: task.id, disabled: busy });
   const started = task.status === 'in_progress';
-  return <div className="today-row">
-    <button className="today-settle" type="button" title="Settle task" aria-label={`Settle ${task.title}`} disabled={busy} onClick={onSettle}><Check size={16} /></button>
-    <button className="today-task-title" type="button" onClick={onOpen}>
+  const destination = projectName ?? 'Quick tasks';
+  return <div ref={setNodeRef} {...listeners} className={`today-row today-draggable${isDragging ? ' is-dragging' : ''}`}>
+    <button className="today-settle" type="button" title="Settle task" aria-label={`Settle ${task.title}`} disabled={busy} onClick={() => { if (!dragHappened.current) onSettle(); }}><Check size={16} /></button>
+    <button className="today-task-title" type="button" onClick={() => { if (!dragHappened.current) onOpen(); }}>
       <span title={task.title}>{task.title}</span>
       {task.notes && <span className="today-task-note">{task.notes}</span>}
     </button>
     {projectName && <span className="today-project-tag">{projectName}</span>}
     {task.date && task.date < todayKey() && <span className="today-overdue">Overdue</span>}
-    <button className="today-action" type="button" disabled={busy} onClick={onStart}
-      title={started ? 'Move back to ready' : 'Mark in progress'} aria-label={started ? `Move ${task.title} back to ready` : `Mark ${task.title} in progress`}>
-      {started ? <><CornerUpLeft size={15}/> Ready</> : <><CircleDashed size={15}/><span className="today-action-label">Mark in progress</span><span className="short-status">Start task</span></>}
+    <button className="today-action" type="button" disabled={busy} onClick={() => { if (!dragHappened.current) onStart(); }}
+      title={started ? `Move back to ${destination}` : 'Mark in progress'} aria-label={started ? `Move ${task.title} back to ${destination}` : `Mark ${task.title} in progress`}>
+      {started ? <><CornerUpLeft size={15}/><span>Move back</span></> : <><CircleDashed size={15}/><span className="today-action-label">Mark in progress</span><span className="short-status">Start task</span></>}
     </button>
     <DropdownMenu.Root>
       <DropdownMenu.Trigger className="today-action today-snooze-trigger" aria-label={`Snooze ${task.title}`} disabled={busy}><Clock3 size={15} /><span className="today-action-label"> Snooze</span></DropdownMenu.Trigger>
@@ -61,21 +71,25 @@ function InboxTask({ task, onOpen, onSettle, onStart, onSnooze, busy, projectNam
   </div>;
 }
 
-function ProjectGroup({ project, rows, renderRow, today, newProject = false }: {
-  project: Project; rows: Task[]; renderRow: (task: Task) => React.ReactNode; today: string; newProject?: boolean;
+function ProjectGroup({ project, rows, renderRow, today, onDelete, busy, newProject = false }: {
+  project: Project; rows: Task[]; renderRow: (task: Task) => React.ReactNode; today: string; onDelete: () => void; busy: boolean; newProject?: boolean;
 }) {
   const [adding, setAdding] = useState(newProject);
   const trigger = useRef<HTMLButtonElement>(null);
-  return <section className="today-group">
+  return <DroppableGroup id={todayProjectDrop(project.id)}>
     <div className="today-group-heading">
       <Folder size={17}/><h2 title={project.name}>{project.name}</h2><span>{rows.length}</span>
-      <button type="button" aria-label={`Add task to ${project.name}`} title={`Add task to ${project.name}`}
-        ref={trigger} aria-expanded={adding} onClick={() => setAdding(!adding)}>{adding ? <X size={16}/> : <Plus size={17}/>}</button>
+      <div className="today-group-actions">
+        <button type="button" aria-label={`Add task to ${project.name}`} title={`Add task to ${project.name}`}
+          ref={trigger} aria-expanded={adding} onClick={() => setAdding(!adding)}><Plus size={17}/></button>
+        <button type="button" className="today-group-delete" aria-label={`Delete project ${project.name}`} title={`Delete project ${project.name}`}
+          disabled={busy} onClick={onDelete}><X size={16}/></button>
+      </div>
     </div>
     {rows.map(renderRow)}
     {adding && <div className="today-capture"><QuickAdd date={today} projectId={project.id} projectName={project.name}
       onDismiss={() => { setAdding(false); trigger.current?.focus(); }} placeholder={`Add to ${project.name}…`} compact /></div>}
-  </section>;
+  </DroppableGroup>;
 }
 
 function QuickRoutines({ routines }: { routines: Routines }) {
@@ -96,7 +110,9 @@ function QuickRoutines({ routines }: { routines: Routines }) {
   </div>;
 }
 
-type TaskFeedback = { task: Task; action: 'settled' | 'snoozed' };
+type UndoItem =
+  | { kind: 'task'; task: Task; action: 'settled' | 'snoozed' }
+  | { kind: 'project'; project: Project; taskIds: string[] };
 
 export function TodayInbox() {
   const taskQuery = useTasks();
@@ -107,11 +123,22 @@ export function TodayInbox() {
   const save = useSaveTask();
   const toggle = useToggleTask();
   const projectSave = useSaveProject();
+  const projectDelete = useDeleteProject();
   const [editing, setEditing] = useState<Task | null>(null);
   const [newProject, setNewProject] = useState('');
   const [createdProject, setCreatedProject] = useState<string>();
   const [addingProject, setAddingProject] = useState(false);
-  const [feedback, setFeedback] = useState<TaskFeedback[]>([]);
+  const [feedback, setFeedback] = useState<UndoItem[]>([]);
+  const [activeTaskId, setActiveTaskId] = useState<string | null>(null);
+  const dragHappened = useRef(false);
+  const sensors = useSensors(
+    useSensor(MouseSensor, { activationConstraint: { distance: 12 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 250, tolerance: 8 } }),
+  );
+  function clearDragSoon() {
+    setActiveTaskId(null);
+    setTimeout(() => { dragHappened.current = false; }, 0);
+  }
   const { key: locationKey, search } = useLocation();
   const focus = new URLSearchParams(search).get('focus');
   const focusMode = focus === 'countdown' || focus === 'pomodoro' ? focus : undefined;
@@ -134,34 +161,69 @@ export function TodayInbox() {
     if (task.status !== 'in_progress') (byProject.get(task.projectId ?? '') ?? ungrouped).push(task);
   }
   const inProgress = rows.filter((task) => task.status === 'in_progress');
-  const visible = (p: Project) => p.id === createdProject || !!byProject.get(p.id)?.length;
-  const emptyProjects = groups.filter(p => !visible(p));
   const targets = routines.due.filter(h => !routines.optional(h));
   const completed = targets.filter(routines.done).length;
-  const busy = save.isPending || toggle.isPending;
+  const busy = save.isPending || toggle.isPending || projectSave.isPending || projectDelete.isPending;
   const last = feedback.at(-1);
   useEffect(() => {
-    if (!last || busy || save.isError || toggle.isError) return;
+    if (!last || busy || save.isError || toggle.isError || projectSave.isError || projectDelete.isError) return;
     const timer = window.setTimeout(() => setFeedback([]), 10000);
     return () => window.clearTimeout(timer);
-  }, [last, busy, save.isError, toggle.isError]);
-  function remember(task: Task, action: TaskFeedback['action']) {
-    setFeedback(prev => [...prev.filter(f => f.task.id !== task.id), { task, action }]);
+  }, [last, busy, save.isError, toggle.isError, projectSave.isError, projectDelete.isError]);
+  function remember(item: UndoItem) {
+    setFeedback(prev => [
+      ...prev.filter(f => (item.kind === 'task' ? f.kind !== 'task' || f.task.id !== item.task.id : f.kind !== 'project' || f.project.id !== item.project.id)),
+      item,
+    ]);
   }
   function undo() {
     if (!last || busy) return;
-    const { task, action } = last;
     const onSuccess = () => setFeedback(prev => prev.filter(f => f !== last));
-    if (action === 'settled') toggle.mutate({ id: task.id, done: false }, { onSuccess });
-    else save.mutate({ id: task.id, snoozedUntil: task.snoozedUntil ?? null }, { onSuccess });
+    if (last.kind === 'project') {
+      projectSave.mutate({ name: last.project.name, sortOrder: last.project.sortOrder }, {
+        onSuccess: (restored) => {
+          for (const id of last.taskIds) save.mutate({ id, projectId: restored.id });
+          onSuccess();
+        },
+      });
+      return;
+    }
+    if (last.action === 'settled') toggle.mutate({ id: last.task.id, done: false }, { onSuccess });
+    else save.mutate({ id: last.task.id, snoozedUntil: last.task.snoozedUntil ?? null }, { onSuccess });
+  }
+  const undoRef = useRef(undo);
+  undoRef.current = undo;
+  useEffect(() => {
+    if (!last || editing) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (!(event.ctrlKey || event.metaKey) || event.shiftKey || event.altKey || event.key.toLowerCase() !== 'z') return;
+      const target = event.target as HTMLElement | null;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)) return;
+      event.preventDefault();
+      undoRef.current();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [last, editing]);
+
+  const activeTask = activeTaskId ? rows.find((t) => t.id === activeTaskId) ?? null : null;
+  function onDragEnd(event: DragEndEvent) {
+    clearDragSoon();
+    const overId = event.over ? String(event.over.id) : null;
+    if (!overId) return;
+    const dragged = rows.find((t) => t.id === String(event.active.id));
+    if (!dragged) return;
+    const patch = todayDropUpdate(dragged, overId);
+    if (patch) save.mutate({ id: dragged.id, ...patch });
   }
 
   const taskRow = (task: Task) => <InboxTask key={task.id} task={task} busy={save.isPending || toggle.isPending}
+    dragHappened={dragHappened}
     projectName={task.status === 'in_progress' ? groups.find((project) => project.id === task.projectId)?.name : undefined}
     onOpen={() => setEditing(task)}
-    onSettle={() => toggle.mutate({ id: task.id, done: true }, { onSuccess: () => remember(task, 'settled') })}
+    onSettle={() => toggle.mutate({ id: task.id, done: true }, { onSuccess: () => remember({ kind: 'task', task, action: 'settled' }) })}
     onStart={() => save.mutate({ id: task.id, status: task.status === 'in_progress' ? 'ready' : 'in_progress' })}
-    onSnooze={(snoozedUntil) => save.mutate({ id: task.id, snoozedUntil }, { onSuccess: () => remember(task, 'snoozed') })} />;
+    onSnooze={(snoozedUntil) => save.mutate({ id: task.id, snoozedUntil }, { onSuccess: () => remember({ kind: 'task', task, action: 'snoozed' }) })} />;
 
   return <div className="today-workspace">
     <header className="today-heading">
@@ -191,12 +253,25 @@ export function TodayInbox() {
         <div className="today-list">
           {(taskAvailability === 'loading' || taskAvailability === 'offline') && <p role="status" className="today-feedback">{taskAvailability === 'offline' ? 'Reconnect to load your tasks.' : 'Loading your tasks…'}</p>}
           {taskAvailability === 'error' && <p role="alert" className="today-feedback">Tasks could not be loaded. Refresh to try again.</p>}
-          {(save.isError || toggle.isError) && <p role="alert" className="today-feedback">That change could not be saved. Try again.</p>}
-          {taskAvailability === 'ready' && <>
+          {(save.isError || toggle.isError || projectDelete.isError) && <p role="alert" className="today-feedback">That change could not be saved. Try again.</p>}
+          {taskAvailability === 'ready' && <DndContext
+            sensors={sensors}
+            collisionDetection={(args) => args.pointerCoordinates ? pointerWithin(args) : closestCorners(args)}
+            onDragStart={(event) => { dragHappened.current = true; setActiveTaskId(String(event.active.id)); }}
+            onDragCancel={clearDragSoon}
+            onDragEnd={onDragEnd}
+          >
             {rows.length === 0 && <ClearInbox finishedWork={finishedWork} deferredWork={deferredWork} />}
-            {groups.filter(visible).map(project =>
-              <ProjectGroup key={project.id} project={project} today={today} newProject={project.id === createdProject} rows={byProject.get(project.id)!} renderRow={taskRow}/>)}
-            <section className="today-group" aria-labelledby="today-quick-tasks">
+            {groups.map(project =>
+              <ProjectGroup key={project.id} project={project} today={today} newProject={project.id === createdProject} rows={byProject.get(project.id)!} renderRow={taskRow} busy={busy}
+                onDelete={() => {
+                  const taskIds = tasks.filter(t => t.projectId === project.id).map(t => t.id);
+                  projectDelete.mutate(project.id, { onSuccess: () => {
+                    if (createdProject === project.id) setCreatedProject(undefined);
+                    remember({ kind: 'project', project, taskIds });
+                  } });
+                }}/>)}
+            <DroppableGroup id={TODAY_QUICK_DROP} ariaLabelledBy="today-quick-tasks">
               <div className="today-group-heading">
                 <Inbox size={17} aria-hidden="true" />
                 <div><h2 id="today-quick-tasks">Quick tasks</h2><p className="task-list-description">Tasks without a project.</p></div>
@@ -204,11 +279,11 @@ export function TodayInbox() {
               </div>
               {ungrouped.map(taskRow)}
               <div className="today-capture"><QuickAdd date={today} listName="Quick tasks" placeholder="Add a quick task…" compact /></div>
-            </section>
-            {inProgress.length > 0 && <section className="today-group">
+            </DroppableGroup>
+            {inProgress.length > 0 && <DroppableGroup id={TODAY_PROGRESS_DROP}>
               <div className="today-group-heading"><CircleDot size={17}/><h2>In progress</h2><span>{inProgress.length}</span></div>
               {inProgress.map(taskRow)}
-            </section>}
+            </DroppableGroup>}
             {snoozed.length > 0 && <details className="quiet-projects">
               <summary>Snoozed ({snoozed.length})</summary>
               <div className="today-group">
@@ -218,18 +293,17 @@ export function TodayInbox() {
                   </button>
                   <button className="today-action" type="button" disabled={busy} aria-label={`Bring ${task.title} back now`}
                     onClick={() => save.mutate({ id: task.id, snoozedUntil: null }, {
-                      onSuccess: () => setFeedback(prev => prev.filter(f => f.task.id !== task.id)),
+                      onSuccess: () => setFeedback(prev => prev.filter(f => f.kind !== 'task' || f.task.id !== task.id)),
                     })}>Bring back now</button>
                 </div>)}
               </div>
             </details>}
-            {emptyProjects.length > 0 && <details className="quiet-projects">
-              <summary>Projects with no ready tasks ({emptyProjects.length})</summary>
-              {emptyProjects.map(project => <ProjectGroup key={project.id} project={project} today={today} rows={[]} renderRow={taskRow}/>)}
-            </details>}
-          </>}
+            <DragOverlay dropAnimation={null}>
+              {activeTask && <div className="today-drag-overlay"><span>{activeTask.title}</span></div>}
+            </DragOverlay>
+          </DndContext>}
           {last && <div className="today-undo" role="status">
-            <span>{last.action === 'settled' ? 'Settled' : 'Snoozed'} “{last.task.title}”</span>
+            <span>{last.kind === 'project' ? `Deleted project “${last.project.name}”` : `${last.action === 'settled' ? 'Settled' : 'Snoozed'} “${last.task.title}”`}</span>
             <button type="button" disabled={busy} onClick={undo}>Undo</button>
             <button type="button" aria-label="Dismiss" onClick={() => setFeedback([])}><X size={15}/></button>
           </div>}
