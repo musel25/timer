@@ -24,7 +24,7 @@
 .today-project-form button { padding: 7px; }
 .today-project-form button:disabled, .routine-row button:disabled { opacity: .6; }
 .today-project-form p { width: 100%; }
-.today-empty, .today-feedback, .routine-feedback { padding: 18px; color: var(--muted); font-size: 14px; }
+.today-feedback, .routine-feedback { padding: 18px; color: var(--muted); font-size: 14px; }
 :is(.today-workspace,.habits-workspace,.week-workspace,.habit-dialog) [role='alert'] { color: var(--caution); }
 
 .today-layout {
@@ -39,8 +39,23 @@
   grid-template-rows: auto 1fr;
 }
 .today-list { display: grid; grid-template-columns: minmax(0,1fr); gap: 18px; }
+.today-clear {
+  display: flex; align-items: center; gap: 14px; padding: clamp(16px, 2vw, 24px);
+  border: var(--line); border-radius: 12px; background: var(--paper);
+}
+.today-clear-icon {
+  display: grid; flex: none; place-items: center; width: 44px; height: 44px;
+  border-radius: 12px; background: rgb(var(--ink-700)); color: var(--muted);
+}
+.today-clear h2 { font-size: 17px; font-weight: 760; letter-spacing: -.02em; }
+.today-clear p { margin-top: 2px; color: var(--muted); font-size: 14px; line-height: 1.45; }
+.today-clear-done { border-color: rgb(var(--accent-text) / .28); background: var(--tint); }
+.today-clear-done .today-clear-icon { color: white; background: rgb(var(--brand)); }
+@media (prefers-reduced-motion: no-preference) {
+  .today-clear-done .today-clear-icon { animation: today-clear-pop .32s ease-out; }
+}
+@keyframes today-clear-pop { from { transform: scale(.8); } 60% { transform: scale(1.06); } to { transform: scale(1); } }
 .today-rail { display: grid; grid-template-columns: minmax(0,1fr); gap: 20px; }
-.today-rail > .habit-glance { padding: 18px; }
 .today-rail .today-focus-timer__action { justify-self: stretch; }
 .today-rail .today-focus-timer__duration legend { position: absolute; clip-path: inset(50%); }
 .today-rail .today-focus-timer__link { color: var(--link); text-decoration: none; }
@@ -48,10 +63,9 @@
 .today-rail .today-focus-timer { padding: 16px 18px 18px; box-shadow: var(--panel-shadow); }
 .today-rail .today-focus-timer__options span { font-size: 13px; }
 @media (min-width: 921px) and (max-width: 1689px) {
-  .today-outcomes { display: none; }
   .today-agenda { max-height: 130px; overflow-y: auto; }
 }
-.today-group, .routine-panel, .today-agenda, .today-outcomes, .habits-layout section, .week-days, .habit-glance {
+.today-group, .routine-panel, .today-agenda, .habits-layout section, .week-days {
   min-width: 0; border: var(--line); border-radius: 12px; background: var(--paper); box-shadow: var(--panel-shadow);
 }
 .today-group-heading, .routine-heading {
@@ -59,9 +73,9 @@
   border-bottom: var(--line); border-radius: 11px 11px 0 0;
 }
 .today-group-heading { background: rgb(var(--ink-700) / .48); }
-.today-group-heading > svg, .inbox-symbol { flex: none; color: var(--link); }
+.today-group-heading > svg { flex: none; color: var(--link); }
 .today-group-heading h2, .routine-heading h2, .habit-week h2 { overflow-wrap: anywhere; font-size: 15px; font-weight: 760; }
-.today-group-heading > span, .routine-heading > span, .inbox-count { font-size: 12px; color: var(--muted); font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.today-group-heading > span, .routine-heading > span, .unscheduled-count { font-size: 12px; color: var(--muted); font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .today-group-heading > button, .routine-options { display: grid; flex: none; place-items: center; margin-left: auto; width: 34px; height: 34px; border-radius: 7px; color: var(--muted); }
 .today-group-heading > button:hover, .routine-options:hover, .routine-options[data-state='open'] { background: var(--tint); color: var(--link); }
 .today-row { display: flex; align-items: center; gap: 8px; min-height: 53px; padding: 5px 12px 5px 10px; }
@@ -148,13 +162,12 @@
 .habit-filter button:hover, .today-switch button:hover { color: var(--link); }
 .habit-filter button[aria-pressed=true], .today-switch button[aria-pressed=true] { color: var(--link); background: var(--tint); }
 .habit-week { padding: 16px; }
-.habit-week > div, .settled-week { display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); gap: 4px; }
+.habit-week > div { display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); gap: 4px; }
 .habit-week > div { margin-top: 12px; }
-.settled-week { padding: 14px 10px; }
-.habit-week > div > div, .settled-week > div { display: grid; justify-items: center; padding: 6px 0; gap: 5px; font-size: 12px; color: var(--muted); border-radius: 6px; font-variant-numeric: tabular-nums; }
-.habit-week strong, .settled-week strong { font-size: 14px; color: rgb(var(--slate-100)); }
-.habit-week > div > div.met, .settled-week > [aria-current] { background: var(--tint); color: var(--link); }
-.habit-week .met strong, .settled-week [aria-current] strong { color: inherit; }
+.habit-week > div > div { display: grid; justify-items: center; padding: 6px 0; gap: 5px; font-size: 12px; color: var(--muted); border-radius: 6px; font-variant-numeric: tabular-nums; }
+.habit-week strong { font-size: 14px; color: rgb(var(--slate-100)); }
+.habit-week > div > div.met { background: var(--tint); color: var(--link); }
+.habit-week .met strong { color: inherit; }
 
 /* The week is always one Monday-first row. Only the day strip scrolls. */
 .planner-heading { padding-bottom: 15px; }
@@ -188,17 +201,14 @@
 .week-day .calendar-event { display: grid; grid-template-columns: 1fr; gap: 2px; }
 .week-day .calendar-event svg { display: none; }
 .week-day .calendar-event span:last-child:not(:only-of-type) { order: -1; }
-.planner-inbox { display: grid; grid-template-columns: minmax(0,1fr) 310px; gap: 22px; align-items: start; }
-.planner-inbox > .habit-glance { margin-top: 0; padding: 18px; }
-.habit-glance .text-\[10px\] { font-size: 12px; }
-.inbox-panel { border-radius: 12px; padding: 12px; min-width: 0; }
-.inbox-heading { padding: 6px 6px 14px; border-bottom: var(--line); margin-bottom: 8px; }
-.inbox-count { font-size: 14px; }
-.inbox-panel .quick-add { border: var(--line); }
-.planner-mobile-switch, .today-switch, .quick-routines, .short-status { display: none; }
+.unscheduled-panel { width: min(100%, 780px); border-radius: 12px; padding: 12px; min-width: 0; }
+.task-list-description { margin-top: 2px; color: var(--muted); font-size: 13px; line-height: 1.4; }
+.today-group-heading:has(.task-list-description) { padding-block: 9px; }
+.unscheduled-heading { padding: 6px 6px 14px; border-bottom: var(--line); margin-bottom: 8px; }
+.unscheduled-count { font-size: 14px; }
+.unscheduled-panel .quick-add { border: var(--line); }
+.today-switch, .quick-routines, .short-status { display: none; }
 @media (min-width: 1400px) {
-  .planner-layout { grid-template-columns: minmax(0, 1fr) clamp(230px, 17vw, 380px); }
-  .planner-inbox { grid-template-columns: minmax(0, 1fr); }
   .week-days { grid-template-columns: repeat(7,minmax(0,1fr)); }
   .week-day { padding-inline: clamp(8px, .6vw, 17px); }
 }
@@ -206,7 +216,6 @@
   .week-day { padding-inline: 6px; }
   .week-day .task-card { padding-inline: 6px; gap: 6px; }
   .week-day .day-date { gap: 4px; padding-inline: 2px; }
-  .inbox-panel { padding: 9px; }
 }
 @media (max-width: 1150px) {
   .today-action-label { display: none; }
@@ -215,7 +224,7 @@
   .today-layout, .habits-layout { gap: 18px; }
 }
 @media (max-width: 920px) {
-  .today-layout, .habits-layout, .planner-inbox { grid-template-columns: minmax(0, 1fr); grid-template-areas: none; grid-template-rows: auto; }
+  .today-layout, .habits-layout { grid-template-columns: minmax(0, 1fr); grid-template-areas: none; grid-template-rows: auto; }
   .today-switch { display: flex; margin-bottom: 16px; }
   .today-switch button { flex: 1 0 auto; padding: 8px; min-height: 38px; }
   .today-switch span { font-size: 12px; }
@@ -233,8 +242,6 @@
   .week-day { scroll-snap-align: center; }
 }
 @media (max-width: 700px) {
-  .planner-mobile-switch { display: flex; }
-  [data-mobile-panel='week'] > .planner-inbox, [data-mobile-panel='inbox'] > .week-days { display: none; }
   .today-heading p, .today-add-project, .workspace-heading .btn-accent { font-size: 13px; }
   .today-heading p span { display: block; }
   .today-heading { align-items: start; }

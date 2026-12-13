@@ -55,6 +55,12 @@ describe('adherenceDays', () => {
     expect(rows.filter((r) => r.rest)).toHaveLength(1);
   });
 
+  it('does not expect a habit on the day it was hidden', () => {
+    const h = habit('Read', { hiddenOn: key(0) });
+    const rows = adherenceDays([h], [], 2);
+    expect(rows.map(row => row.total)).toEqual([1, 0]);
+  });
+
   it('ignores a time habit with no goal for that day — it can never be completed', () => {
     const rows = adherenceDays([habit('Guitar', { kind: 'time', dailyGoalMin: null })], [], 3);
     expect(rows.every((r) => r.total === 0)).toBe(true);

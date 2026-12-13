@@ -1,11 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { Link, MemoryRouter } from 'react-router-dom';
 import type { Habit, Session, Task } from '../../lib/types';
 import { todayKey } from '../../lib/date';
 import { TodayInbox } from './TodayInbox';
 
-const { saveTask, settleTask } = vi.hoisted(() => ({ saveTask: vi.fn(), settleTask: vi.fn() }));
+const { saveTask, settleTask, tasksQuery } = vi.hoisted(() => ({ saveTask: vi.fn(), settleTask: vi.fn(), tasksQuery: vi.fn() }));
 const log = vi.fn();
 const createProject = vi.fn();
 const projects = [{ id: 'site', name: 'Website', sortOrder: 1 }];
@@ -28,7 +28,7 @@ const task: Task = {
   sortOrder: 1, createdAt: 1,
 };
 vi.mock('../../lib/hooks', () => ({
-  useTasks: () => ({ data: [task], isLoading: false, isError: false }),
+  useTasks: tasksQuery,
   useProjects: () => ({ data: projects }),
   useHabits: () => ({ data: data.habits }),
   useSessions: () => ({ data: data.sessions, isError: data.failed }),
@@ -43,10 +43,13 @@ vi.mock('../../lib/hooks', () => ({
   useSaveProject: () => ({ mutate: createProject, isPending: false, isError: false }),
 }));
 
+const routinesPanel = () => within(screen.getByRole('region', { name: 'Routines' }));
+
 describe('Today inbox actions', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     task.status = 'ready';
+    tasksQuery.mockReturnValue({ data: [task], isLoading: false, isError: false });
     projects.length = 1;
     Object.assign(data, { habits: [routine], sessions: [], rest: false, saving: false, failed: false });
   });
@@ -73,14 +76,14 @@ describe('Today inbox actions', () => {
     complete.focus();
     fireEvent.click(complete);
     expect(log.mock.calls[0][0]).toMatchObject({ habitId: 'lang', minutes: 6, cadence: 'daily' });
-    fireEvent.click(screen.getByText('Languages'));
+    fireEvent.click(routinesPanel().getByText('Languages'));
     expect(log).toHaveBeenCalledTimes(1);
     act(() => log.mock.calls[0][1].onSettled());
     expect(screen.getByRole('heading', { name: 'Today' })).toBeDefined();
     data.sessions = [{ ...session, id: 'last', actualSeconds: 360, endedAt: session.endedAt + 1 }, session];
     rerender(<MemoryRouter><TodayInbox /></MemoryRouter>);
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Undo Languages' }));
-    fireEvent.click(screen.getByText('Languages'));
+    fireEvent.click(routinesPanel().getByText('Languages'));
     expect(remove).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Undo Languages' }));
     expect(remove.mock.calls[0][0]).toBe('last');
@@ -89,9 +92,9 @@ describe('Today inbox actions', () => {
   it('checks a simple routine without minutes and keeps structured entries on Today', () => {
     data.habits = [{ ...routine, kind: 'check' }, { ...routine, name: 'Journal', id: 'j', template: 'journal' }];
     render(<MemoryRouter><TodayInbox /></MemoryRouter>);
-    fireEvent.click(screen.getByText('Languages'));
+    fireEvent.click(routinesPanel().getByText('Languages'));
     expect(log.mock.calls[0][0]).toMatchObject({ minutes: 0 });
-    fireEvent.click(screen.getByText('Journal'));
+    fireEvent.click(routinesPanel().getByText('Journal'));
     expect(screen.getByRole('dialog', { name: 'Log Journal' })).toBeDefined();
     expect(log).toHaveBeenCalledTimes(1);
   });
@@ -100,28 +103,28 @@ describe('Today inbox actions', () => {
     data.habits = [routine, { ...routine, id: 'hide', name: 'Hide', hiddenOn: todayKey() },
       { ...routine, id: 'off', name: 'Off', vacationGoalMin: 0 }];
     const { rerender } = render(<MemoryRouter><TodayInbox /></MemoryRouter>);
-    expect(screen.queryByText('Off')).toBeNull();
-    expect(screen.queryByText('Hide')).toBeNull();
+    expect(routinesPanel().queryByText('Off')).toBeNull();
+    expect(routinesPanel().queryByText('Hide')).toBeNull();
     data.rest = true;
     rerender(<MemoryRouter><TodayInbox /></MemoryRouter>);
-    expect(screen.queryByText('Languages')).toBeNull();
+    expect(routinesPanel().queryByText('Languages')).toBeNull();
   });
 
   it('prevents a second log during a write or when completions are unavailable', () => {
     data.saving = true;
     const { rerender } = render(<MemoryRouter><TodayInbox /></MemoryRouter>);
-    fireEvent.click(screen.getByText('Languages'));
+    fireEvent.click(routinesPanel().getByText('Languages'));
     expect(log).not.toHaveBeenCalled();
     data.failed = true;
     data.saving = false;
     rerender(<MemoryRouter><TodayInbox /></MemoryRouter>);
-    expect(screen.queryByText('Languages')).toBeNull();
-    expect(screen.getByRole('alert').textContent).toMatch(/routines/i);
+    expect(routinesPanel().queryByText('Languages')).toBeNull();
+    expect(routinesPanel().getByRole('alert').textContent).toMatch(/routines/i);
   });
   it('groups a task by project and offers Start, Settle, and timed Snooze', () => {
     render(<MemoryRouter><TodayInbox /></MemoryRouter>);
     expect(screen.getByRole('heading', { name: 'Website' })).toBeDefined();
-    expect(screen.getByRole('textbox', { name: 'Add task to Inbox' })).toBeDefined();
+    expect(screen.getByRole('textbox', { name: 'Add task to Quick tasks' })).toBeDefined();
     fireEvent.click(screen.getByRole('button', { name: 'Add task to Website' }));
     const capture = screen.getByRole('textbox', { name: 'Add task to Website' });
     fireEvent.change(capture, { target: { value: 'Ship' } });
@@ -172,13 +175,14 @@ describe('Today inbox actions', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Focus' }));
     expect(routines.getAttribute('aria-pressed')).toBe('false');
   });
-  it('groups routines and tasks separately from the habits summary and timer', () => {
+  it('keeps task and routine actions on Today without adding summary cards', () => {
     render(<MemoryRouter><TodayInbox /></MemoryRouter>);
     const work = screen.getByRole('region', { name: 'Tasks and routines' });
     const tools = screen.getByRole('complementary', { name: 'Focus and overview' });
     expect(work.contains(screen.getByRole('heading', { name: 'Routines' }))).toBe(true);
-    expect(work.contains(screen.getByRole('heading', { name: 'Inbox' }))).toBe(true);
-    expect(tools.contains(screen.getByRole('heading', { name: 'Habits today' }))).toBe(true);
+    expect(work.contains(screen.getByRole('heading', { name: 'Quick tasks' }))).toBe(true);
+    expect(screen.queryByRole('heading', { name: 'Habits today' })).toBeNull();
+    expect(screen.getByRole('link', { name: 'Manage habits' }).getAttribute('href')).toBe('/habits');
     expect(tools.contains(screen.getByRole('heading', { name: 'Focus timer' }))).toBe(true);
   });
   it('offers one-tap fixed habits on the phone inbox and skips structured habits', () => {
@@ -188,6 +192,23 @@ describe('Today inbox actions', () => {
     expect(log.mock.calls[0][0]).toMatchObject({ habitId: 'lang', minutes: 10 });
     expect(screen.queryByRole('button', { name: /Quick log Journal/ })).toBeNull();
   });
+  it('puts tasks without a project in Quick tasks regardless of whether they have a date', () => {
+    tasksQuery.mockReturnValue({ data: [
+      { ...task, date: null },
+      { ...task, id: 'dated-quick', title: 'Call the dentist', notes: null, projectId: null },
+      { ...task, id: 'undated-quick', title: 'Pick up laundry', notes: null, projectId: null, date: null },
+    ] });
+    render(<MemoryRouter><TodayInbox /></MemoryRouter>);
+    const quick = within(screen.getByRole('region', { name: 'Quick tasks' }));
+    expect(quick.getByRole('button', { name: 'Call the dentist' })).toBeDefined();
+    expect(quick.getByRole('button', { name: 'Pick up laundry' })).toBeDefined();
+    expect(quick.queryByText(task.title)).toBeNull();
+    const capture = quick.getByRole('textbox', { name: 'Add task to Quick tasks' });
+    fireEvent.change(capture, { target: { value: 'Buy stamps' } });
+    fireEvent.click(quick.getByRole('button', { name: 'Create task in Quick tasks' }));
+    expect(saveTask).toHaveBeenCalledWith({ title: 'Buy stamps', date: null }, expect.any(Object));
+  });
+
   it('lets you add the first task immediately after making a project', () => {
     render(<MemoryRouter><TodayInbox /></MemoryRouter>);
     fireEvent.click(screen.getByRole('button', { name: 'Add project' }));
@@ -198,17 +219,54 @@ describe('Today inbox actions', () => {
     act(() => createProject.mock.calls[0][1].onSuccess(project));
     expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Add task to Studio' }));
   });
-  it('reflects a new settlement immediately without waiting for the snooze clock', () => {
-    const clock = vi.spyOn(Date, 'now').mockReturnValue(session.startedAt - 1000);
-    try {
-      const { rerender } = render(<MemoryRouter><TodayInbox /></MemoryRouter>);
-      clock.mockReturnValue(session.startedAt);
-      Object.assign(task, { done: true, completedAt: session.startedAt });
-      rerender(<MemoryRouter><TodayInbox /></MemoryRouter>);
-      expect(screen.getByText('Today', { selector: 'span' }).parentElement?.textContent).toBe('Today1');
-    } finally {
-      Object.assign(task, { done: false, completedAt: null });
-      clock.mockRestore();
+  it('puts all task groups above the routines panel and keeps habit tracking off Today', () => {
+    task.status = 'in_progress';
+    render(<MemoryRouter><TodayInbox /></MemoryRouter>);
+    const routines = screen.getByRole('heading', { name: 'Routines' });
+    for (const name of ['Quick tasks', 'In progress']) {
+      expect(screen.getByRole('heading', { name }).compareDocumentPosition(routines) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     }
+    expect(screen.queryByRole('table', { name: 'Daily habit tracker' })).toBeNull();
+    expect(screen.queryByText(/tasks settled/)).toBeNull();
+  });
+
+  it('celebrates settling the last task and goes back to the list on undo', () => {
+    const { rerender } = render(<MemoryRouter><TodayInbox /></MemoryRouter>);
+    fireEvent.click(screen.getByRole('button', { name: 'Settle Review homepage' }));
+    try {
+      Object.assign(task, { done: true, completedAt: Date.now() });
+      act(() => settleTask.mock.calls[0][1].onSuccess());
+      expect(screen.getByRole('heading', { name: 'All caught up' })).toBeDefined();
+      fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+      Object.assign(task, { done: false, completedAt: null });
+      rerender(<MemoryRouter><TodayInbox /></MemoryRouter>);
+      expect(screen.queryByRole('heading', { name: 'All caught up' })).toBeNull();
+    } finally { Object.assign(task, { done: false, completedAt: null }); }
+  });
+
+  it('does not present an offline inbox without cached tasks as a quiet day', () => {
+    tasksQuery.mockReturnValue({ isPending: true, isLoading: false, isError: false, fetchStatus: 'paused' });
+    render(<MemoryRouter><TodayInbox /></MemoryRouter>);
+    expect(screen.getByText('Reconnect to load your tasks.')).toBeDefined();
+    expect(screen.queryByRole('heading', { name: 'Nothing on your list' })).toBeNull();
+  });
+
+  it('keeps an unavailable routine visible as an error without a second summary', () => {
+    data.failed = true;
+    render(<MemoryRouter><TodayInbox /></MemoryRouter>);
+    expect(routinesPanel().getByRole('alert')).toBeDefined();
+    expect(screen.queryByRole('table', { name: 'Daily habit tracker' })).toBeNull();
+  });
+
+  it('keeps quiet days neutral and distinguishes snoozed work from finished work', () => {
+    try {
+      Object.assign(task, { done: true, completedAt: new Date(2025, 0, 1).getTime() });
+      const { rerender } = render(<MemoryRouter><TodayInbox /></MemoryRouter>);
+      expect(screen.getByRole('heading', { name: 'Nothing on your list' })).toBeDefined();
+      Object.assign(task, { done: false, completedAt: null, snoozedUntil: Date.now() + 3600000 });
+      rerender(<MemoryRouter><TodayInbox /></MemoryRouter>);
+      expect(screen.getByRole('heading', { name: 'Nothing due right now' })).toBeDefined();
+      expect(screen.queryByRole('heading', { name: 'All caught up' })).toBeNull();
+    } finally { Object.assign(task, { done: false, completedAt: null, snoozedUntil: null }); }
   });
 });

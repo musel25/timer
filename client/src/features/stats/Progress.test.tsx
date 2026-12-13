@@ -52,122 +52,74 @@ describe('Progress', () => {
     expect(habits.getByText('1 day logged in the last 7 days')).toBeDefined();
     expect(habits.getByTitle(`${today}: done`)).toBeDefined();
   });
-  it('recognizes a cleared inbox when all work was undated', () => {
-    queries.tasks.mockReturnValue({ data: [task({ date: null, done: true, completedAt: now })] });
+  it('puts a visual tracker before task follow-through and distinguishes a goal from just logging time', () => {
+    queries.habits.mockReturnValue({ data: [
+      { id: 'walk', name: 'Walk', kind: 'check', createdAt: now },
+      { id: 'study', name: 'Languages', kind: 'time', dailyGoalMin: 20, createdAt: 0 },
+    ] });
+    queries.sessions.mockReturnValue({ data: [{ habitId: 'study', actualSeconds: 300, startedAt: now, completed: true }] });
     render(<Progress />);
-    expect(screen.getByText('1 task settled today')).toBeDefined();
-    expect(screen.getByText('No tasks scheduled for today')).toBeDefined();
-    expect(screen.getByText('Inbox clear')).toBeDefined();
+    const tracker = screen.getByRole('table', { name: 'Daily habit tracker' });
+    const languages = within(tracker).getByRole('row', { name: /Languages/ });
+    expect(within(languages).getByTitle(/March 10: Still open/)).toBeDefined();
+    expect(within(tracker).getAllByTitle(/No goal/)).toHaveLength(6);
+    const tasks = screen.getByRole('region', { name: 'Task follow-through' });
+    expect(tracker.compareDocumentPosition(tasks) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
-  it('keeps snoozed scheduled work in the count, without mixing in overdue, undated or archived work', () => {
+
+  it('marks no-plan days neutrally and only credits a planned day with every task done on time', () => {
+    const monday = new Date(2026, 2, 9, 12).getTime();
     queries.tasks.mockReturnValue({ data: [
-      task({ done: true, completedAt: now - 60_000 }),
-      task({ snoozedUntil: now + 60_000 }), task({ date: null }), task({ date: '2026-03-09' }),
-      task({ date: '2026-03-11' }), task({ archivedAt: now }),
+      task({ date: '2026-03-08', done: true, completedAt: monday }),
+      task({ date: '2026-03-09', done: true, completedAt: monday }),
+      task({ done: true, completedAt: now }), task({ snoozedUntil: now + 60_000 }),
+      task({ date: null, done: true, completedAt: now }), task({ archivedAt: now }),
     ] });
     render(<Progress />);
-
-    const daily = within(screen.getByRole('region', { name: 'Tasks scheduled today' }));
-    expect(daily.getByText('1 of 2 settled')).toBeDefined();
-    expect(daily.getByText(/1 snoozed/)).toBeDefined();
-    expect(daily.queryByText('All scheduled tasks settled')).toBeNull();
+    const days = within(screen.getByRole('region', { name: 'Task follow-through' }));
+    expect(days.getByTitle(/March 8: Unfinished/)).toBeDefined();
+    expect(days.getByTitle(/March 9: All done/)).toBeDefined();
+    expect(days.getByTitle(/March 10: Still open/)).toBeDefined();
+    expect(days.getAllByTitle(/Nothing planned/)).toHaveLength(4);
+    expect(screen.queryByText(/tasks settled/)).toBeNull();
   });
 
-  it('expires successive snoozes while Progress stays open without hiding unfinished tasks', () => {
-    vi.useRealTimers();
-    vi.useFakeTimers();
-    vi.setSystemTime(now);
-    queries.tasks.mockReturnValue({ data: [task({ snoozedUntil: now + 60_000 }), task({ snoozedUntil: now + 20_000 })] });
+  it('keeps a quiet day neutral with no scheduled work', () => {
     render(<Progress />);
-    expect(screen.getByText('2 snoozed')).toBeDefined();
-    act(() => vi.advanceTimersByTime(20_000));
-    expect(screen.getByText('1 snoozed')).toBeDefined();
-    act(() => vi.advanceTimersByTime(40_000));
-    expect(screen.queryByText(/snoozed/)).toBeNull();
-    expect(screen.getByText('2 still to settle')).toBeDefined();
+    expect(screen.getByText('No tasks planned for today')).toBeDefined();
+    expect(screen.getAllByTitle(/Nothing planned/)).toHaveLength(7);
   });
 
-  it('updates the schedule at local midnight without remounting', () => {
+  it('refreshes the planned day at local midnight without remounting', () => {
     vi.useRealTimers();
     vi.useFakeTimers();
     vi.setSystemTime(new Date(2026, 2, 10, 23, 59, 59));
     queries.tasks.mockReturnValue({ data: [task()] });
     render(<Progress />);
-
-    expect(screen.getByText('1 still to settle')).toBeDefined();
+    expect(screen.getByText('Today’s plan is still open')).toBeDefined();
     act(() => vi.advanceTimersByTime(1_000));
-    expect(screen.getByText('No tasks scheduled for today')).toBeDefined();
+    expect(screen.getByText('No tasks planned for today')).toBeDefined();
   });
 
-  it('shows all settled for the current schedule even if undated and overdue tasks are still open', () => {
-    queries.tasks.mockReturnValue({ data: [
-      task({ done: true, completedAt: new Date(2026, 2, 9, 23).getTime() }),
-      task({ date: null }), task({ date: '2026-03-09' }),
-    ] });
+  it('does not mistake paused uncached queries for an empty plan or incomplete habits', () => {
+    const paused = { isPending: true, isLoading: false, isError: false, fetchStatus: 'paused' };
+    queries.tasks.mockReturnValue(paused);
+    queries.sessions.mockReturnValue(paused);
+    queries.habits.mockReturnValue({ data: [{ id: 'walk', name: 'Walk', kind: 'check', createdAt: 0 }] });
     render(<Progress />);
-
-    const daily = within(screen.getByRole('region', { name: 'Tasks scheduled today' }));
-    expect(daily.getByText('All scheduled tasks settled')).toBeDefined();
-    expect(daily.getByText('1 of 1 settled')).toBeDefined();
-    expect(daily.getByText('1 overdue · 1 undated')).toBeDefined();
+    expect(screen.getByText('Reconnect to load task follow-through.')).toBeDefined();
+    expect(screen.getByText('Reconnect to load the habit tracker.')).toBeDefined();
+    expect(screen.getByText('Reconnect to load focus and habit activity.')).toBeDefined();
+    expect(screen.queryByRole('table', { name: 'Logged and focus minutes by period' })).toBeNull();
+    expect(screen.queryByRole('table', { name: 'Daily habit tracker' })).toBeNull();
+    expect(screen.queryByText('No tasks planned for today')).toBeNull();
   });
 
-  it('buckets settlements by local completion date, independent of schedule and archive state', () => {
-    const firstMidnight = new Date(2026, 2, 4).getTime();
-    const todayMidnight = new Date(2026, 2, 10).getTime();
-    queries.tasks.mockReturnValue({ data: [
-      task({ date: null, done: true, completedAt: firstMidnight }),
-      task({ date: '2026-03-23', done: true, completedAt: todayMidnight - 1 }),
-      task({ date: '2026-02-01', done: true, completedAt: todayMidnight, archivedAt: now }),
-      task({ done: true, completedAt: firstMidnight - 1 }),
-      task({ done: true, completedAt: null }),
-      task({ done: true, completedAt: now + 1 }),
-      task({ done: false, completedAt: now }),
-    ] });
+  it('keeps habit insights on a task error without suggesting an empty plan', () => {
+    queries.tasks.mockReturnValue({ isError: true });
     render(<Progress />);
-
-    const history = within(screen.getByRole('region', { name: 'Settled in the last 7 days' }));
-    const days = history.getAllByRole('listitem');
-    expect(days).toHaveLength(7);
-    expect(days.map((day) => day.textContent?.match(/\d+ settled/)?.[0])).toEqual([
-      '1 settled', '0 settled', '0 settled', '0 settled', '0 settled', '1 settled', '1 settled',
-    ]);
-    expect(history.getByText('3 tasks settled')).toBeDefined();
-  });
-
-  it('distinguishes no scheduled work and no settlement history from all done', () => {
-    queries.tasks.mockReturnValue({ data: [task({ date: null }), task({ date: '2026-03-09' })] });
-    render(<Progress />);
-
-    expect(screen.getByText('No tasks scheduled for today')).toBeDefined();
-    expect(screen.getByText(/No tasks settled in the last 7 days/)).toBeDefined();
-    expect(screen.queryByText('All scheduled tasks settled')).toBeNull();
-  });
-
-  it('does not report an empty or all-clear schedule on a task error, and still shows habit insights', () => {
-    queries.tasks.mockReturnValue({ isError: true, data: [task({ done: true, completedAt: now })] });
-    render(<Progress />);
-
-    expect(screen.getByRole('alert').textContent).toContain('Couldn’t load task progress');
-    expect(screen.queryByText('No tasks scheduled for today')).toBeNull();
-    expect(screen.queryByText('All scheduled tasks settled')).toBeNull();
-    expect(screen.getByRole('heading', { name: 'Focus & activity' })).toBeDefined();
-    expect(screen.getByRole('heading', { name: 'By habit' })).toBeDefined();
-  });
-
-  it('keeps the task summary available if the activity feed fails', () => {
-    queries.sessions.mockReturnValue({ isError: true });
-    render(<Progress />);
-
-    expect(screen.getByText('No tasks scheduled for today')).toBeDefined();
-    expect(screen.getByRole('alert').textContent).toContain('Couldn’t load focus or habit activity');
-  });
-
-  it('does not promise an empty schedule while tasks are loading', () => {
-    queries.tasks.mockReturnValue({ isLoading: true });
-    render(<Progress />);
-
-    expect(screen.getByRole('status').textContent).toContain('Loading task progress');
-    expect(screen.queryByText('No tasks scheduled for today')).toBeNull();
+    expect(screen.getByRole('alert').textContent).toContain('Couldn’t load task follow-through');
+    expect(screen.queryByText('No tasks planned for today')).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Habit tracker' })).toBeDefined();
   });
 });

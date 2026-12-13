@@ -1,7 +1,8 @@
+import { queryAvailability } from '../../lib/queryAvailability';
 import { useEffect, useRef, useState } from 'react';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import { Link, useLocation } from 'react-router-dom';
-import { ArrowRight, Check, CircleDashed, CircleDot, Clock3, CornerUpLeft, Folder, FolderPlus, Inbox, Plus, X } from 'lucide-react';
+import { ArrowRight, Check, CheckCheck, CircleDashed, CircleDot, Clock3, CornerUpLeft, Folder, FolderPlus, Inbox, Plus, X } from 'lucide-react';
 import { useCalendarEvents, useProjects, useSaveProject, useSaveTask, useTasks, useToggleTask } from '../../lib/hooks';
 import { eventsByDay } from '../../lib/calendar';
 import { EventChip } from '../../components/EventChip';
@@ -9,11 +10,9 @@ import type { Project, Task } from '../../lib/types';
 import { cadenceOf } from '../../lib/cadence';
 import { useRoutines, type Routines } from '../habits/useRoutines';
 import { HabitCard } from '../habits/HabitCard';
-import { HabitGlance } from '../habits/HabitPulse';
 import { cadenceRows } from '../habits/cadenceRows';
 import { TodayTimer } from '../timer/TodayTimer';
-import { taskProgress } from '../stats/taskProgress';
-import { todayKey } from '../../lib/date';
+import { dateToKey, todayKey } from '../../lib/date';
 import { visibleTodayTasks } from './todayModel';
 import { useTaskClock } from './useTaskClock';
 import { QuickAdd } from './QuickAdd';
@@ -100,7 +99,9 @@ function QuickRoutines({ routines }: { routines: Routines }) {
 type TaskFeedback = { task: Task; action: 'settled' | 'snoozed' };
 
 export function TodayInbox() {
-  const { data: tasks = [], isLoading, isError } = useTasks();
+  const taskQuery = useTasks();
+  const tasks = taskQuery.data ?? [];
+  const taskAvailability = queryAvailability(taskQuery);
   const { data: projects = [] } = useProjects();
   const routines = useRoutines();
   const save = useSaveTask();
@@ -120,11 +121,12 @@ export function TodayInbox() {
   const { now, today } = useTaskClock(tasks);
   const { data: events = [] } = useCalendarEvents(today, today);
   const agenda = eventsByDay(events).get(today) ?? [];
-  const stats = taskProgress(tasks, today, now);
   const rows = visibleTodayTasks(tasks, today, now);
   const snoozed = tasks.filter(t => !t.done && t.archivedAt == null && t.hiddenOn !== today &&
     (!t.date || t.date <= today) && t.snoozedUntil != null && t.snoozedUntil > now)
     .sort((a, b) => a.snoozedUntil! - b.snoozedUntil!);
+  const finishedWork = tasks.some(task => task.done && task.completedAt != null && dateToKey(new Date(task.completedAt)) === today);
+  const deferredWork = snoozed.length > 0;
   const groups = [...projects].sort((a, b) => a.sortOrder - b.sortOrder);
   const byProject = new Map(groups.map(project => [project.id, [] as Task[]]));
   const ungrouped: Task[] = [];
@@ -163,7 +165,7 @@ export function TodayInbox() {
 
   return <div className="today-workspace">
     <header className="today-heading">
-      <div><h1 className="page-title">Today</h1><p>{new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}{!isLoading && !isError && <span>{rows.length} {rows.length === 1 ? 'task' : 'tasks'} open</span>}</p></div>
+      <div><h1 className="page-title">Today</h1><p>{new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}{taskAvailability === 'ready' && rows.length > 0 && <span>{rows.length} {rows.length === 1 ? 'task' : 'tasks'} open</span>}</p></div>
       <div className="today-heading-actions"><button className="today-add-project" onClick={() => setAddingProject(true)}><FolderPlus size={16} /> Add project</button></div>
     </header>
     {addingProject && <form className="today-project-form" onSubmit={(event) => {
@@ -186,33 +188,22 @@ export function TodayInbox() {
     {routines.feedback}
     <div className="today-layout" data-panel={panel}>
       <section className="today-work" aria-label="Tasks and routines">
-        <section className="routine-panel">
-          <div className="routine-heading"><h2>Routines</h2>
-            {!routines.loading && !routines.error && targets.length > 0 && <span role="status">{completed} of {targets.length} done</span>}
-            <Link to="/habits">Habits <ArrowRight size={14}/></Link>
-          </div>
-          {routines.error ? <p className="routine-feedback" role="alert">Could not load routines. Refresh to try again.</p>
-            : routines.loading ? <p className="routine-feedback" role="status">Loading routines…</p>
-            : routines.due.length === 0 ? <p className="routine-feedback">{routines.rest ? 'Rest day. No daily targets.' : 'No routines due today.'} <Link to="/habits/new">Add a habit</Link></p>
-            : routines.due.map(habit => {
-              const period = cadenceOf(habit) !== 'daily' && cadenceRows([habit], routines.sessions)[0];
-              return <HabitCard key={habit.id} habit={habit} routines={routines}
-                detail={period ? `${period.done} of ${period.target} this ${cadenceOf(habit) === 'weekly' ? 'week' : 'month'}` : routines.optional(habit) ? 'Optional' : undefined}/>;
-            })}
-        </section>
         <div className="today-list">
-          <QuickRoutines routines={routines}/>
-          {isLoading && <p role="status" className="today-feedback">Loading your tasks…</p>}
-          {isError && <p role="alert" className="today-feedback">Tasks could not be loaded. Refresh to try again.</p>}
+          {(taskAvailability === 'loading' || taskAvailability === 'offline') && <p role="status" className="today-feedback">{taskAvailability === 'offline' ? 'Reconnect to load your tasks.' : 'Loading your tasks…'}</p>}
+          {taskAvailability === 'error' && <p role="alert" className="today-feedback">Tasks could not be loaded. Refresh to try again.</p>}
           {(save.isError || toggle.isError) && <p role="alert" className="today-feedback">That change could not be saved. Try again.</p>}
-          {!isLoading && !isError && <>
+          {taskAvailability === 'ready' && <>
+            {rows.length === 0 && <ClearInbox finishedWork={finishedWork} deferredWork={deferredWork} />}
             {groups.filter(visible).map(project =>
               <ProjectGroup key={project.id} project={project} newProject={project.id === createdProject} rows={byProject.get(project.id)!} renderRow={taskRow}/>)}
-            <section className="today-group">
-              <div className="today-group-heading"><Inbox size={17}/><h2>Inbox</h2><span>{ungrouped.length}</span></div>
+            <section className="today-group" aria-labelledby="today-quick-tasks">
+              <div className="today-group-heading">
+                <Inbox size={17} aria-hidden="true" />
+                <div><h2 id="today-quick-tasks">Quick tasks</h2><p className="task-list-description">Tasks without a project.</p></div>
+                <span>{ungrouped.length}</span>
+              </div>
               {ungrouped.map(taskRow)}
-              {!rows.length && <p className="today-empty">No open tasks. Add one below.</p>}
-              <div className="today-capture"><QuickAdd date={null} placeholder="Add a task…" compact /></div>
+              <div className="today-capture"><QuickAdd date={null} listName="Quick tasks" placeholder="Add a quick task…" compact /></div>
             </section>
             {inProgress.length > 0 && <section className="today-group">
               <div className="today-group-heading"><CircleDot size={17}/><h2>In progress</h2><span>{inProgress.length}</span></div>
@@ -242,24 +233,43 @@ export function TodayInbox() {
             <button type="button" disabled={busy} onClick={undo}>Undo</button>
             <button type="button" aria-label="Dismiss" onClick={() => setFeedback([])}><X size={15}/></button>
           </div>}
+          <QuickRoutines routines={routines}/>
         </div>
+        <section className="routine-panel" aria-labelledby="today-routines">
+          <div className="routine-heading"><h2 id="today-routines">Routines</h2>
+            {!routines.loading && !routines.error && targets.length > 0 && <span role="status">{completed} of {targets.length} done</span>}
+            <Link to="/habits">Manage habits <ArrowRight size={14}/></Link>
+          </div>
+          {routines.error ? <p className="routine-feedback" role="alert">Could not load routines. Refresh to try again.</p>
+            : routines.loading ? <p className="routine-feedback" role="status">Loading routines…</p>
+            : routines.due.length === 0 ? <p className="routine-feedback">{routines.rest ? 'Rest day. No daily targets.' : 'No routines due today.'} <Link to="/habits/new">Add a habit</Link></p>
+            : routines.due.map(habit => {
+              const period = cadenceOf(habit) !== 'daily' && cadenceRows([habit], routines.sessions)[0];
+              return <HabitCard key={habit.id} habit={habit} routines={routines}
+                detail={period ? `${period.done} of ${period.target} this ${cadenceOf(habit) === 'weekly' ? 'week' : 'month'}` : routines.optional(habit) ? 'Optional' : undefined}/>;
+            })}
+        </section>
       </section>
       <aside className="today-rail" aria-label="Focus and overview">
         <TodayTimer key={focusMode ? locationKey : undefined} initialMode={focusMode} tasks={rows} />
-        <HabitGlance />
         {agenda.length > 0 && <section className="today-agenda">
           <div className="routine-heading"><h2>Calendar</h2><Link to="/week">Week <ArrowRight size={14}/></Link></div>
           {agenda.map(event => <EventChip key={event.id} event={event}/>)}
         </section>}
-        {!isLoading && !isError && (stats.total > 0 || stats.scheduled > 0) && <section className="today-outcomes">
-          <div className="routine-heading"><h2>Last 7 days · tasks settled</h2></div>
-          <div className="settled-week">{stats.days.map(day => <div key={day.date} aria-current={day.date === today ? 'date' : undefined}>
-            <span>{day.date === today ? 'Today' : new Date(`${day.date}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short' })}</span>
-            <strong>{day.count}</strong>
-          </div>)}</div>
-        </section>}
       </aside>
     </div>
     {editing && <TaskEditor task={editing} onClose={() => setEditing(null)} />}
+  </div>;
+}
+
+function ClearInbox({ finishedWork, deferredWork }: { finishedWork: boolean; deferredWork: boolean }) {
+  const cleared = finishedWork && !deferredWork;
+  const Icon = cleared ? CheckCheck : deferredWork ? Clock3 : Inbox;
+  const title = cleared ? 'All caught up' : deferredWork ? 'Nothing due right now' : 'Nothing on your list';
+  const detail = cleared ? 'You finished everything on your list. Enjoy the breathing room.'
+    : deferredWork ? 'Snoozed tasks will return when they’re due.' : 'You have no open tasks for today.';
+  return <div className={`today-clear${cleared ? ' today-clear-done' : ''}`} role="status">
+    <span className="today-clear-icon" aria-hidden="true"><Icon size={24} /></span>
+    <div><h2>{title}</h2><p>{detail}</p></div>
   </div>;
 }

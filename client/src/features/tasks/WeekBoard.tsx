@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Archive, ArchiveRestore, Check, ChevronLeft, ChevronRight, Inbox } from 'lucide-react';
-import { DndContext, closestCorners, useDroppable, MouseSensor, TouchSensor, useSensor, useSensors } from '@dnd-kit/core';
+import { DndContext, closestCorners, pointerWithin, useDroppable, MouseSensor, TouchSensor, useSensor, useSensors } from '@dnd-kit/core';
 import type { DragEndEvent } from '@dnd-kit/core';
 import { SortableContext, useSortable, rectSortingStrategy, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
@@ -11,11 +11,10 @@ import type { CalendarEvent, Task } from '../../lib/types';
 import { eventsByDay } from '../../lib/calendar';
 import { EventChip } from '../../components/EventChip';
 import { weekDays, todayKey, addDaysKey, keyToDate } from '../../lib/date';
-import { HabitGlance } from '../habits/HabitPulse';
 import { QuickAdd } from './QuickAdd';
 import { TaskEditor } from './TaskEditor';
 
-const INBOX = 'inbox';
+const UNSCHEDULED = 'unscheduled';
 
 function DraggableTask({ task, projectName, index, onEdit, dragHappened, onArchive }: { task: Task; projectName?: string; index: number | null; onEdit: (t: Task) => void; dragHappened: React.MutableRefObject<boolean>; onArchive?: (t: Task) => void }) {
   const { listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: task.id });
@@ -81,8 +80,8 @@ function ArchivedTask({ task, onEdit, onRestore }: { task: Task; onEdit: (t: Tas
       </button>
       <button
         onClick={() => onRestore(task)}
-        aria-label="Move back to Inbox"
-        title="Move back to Inbox"
+        aria-label="Restore task"
+        title="Restore task"
         className="-mr-1 mt-0.5 shrink-0 rounded p-0.5 text-slate-500 transition hover:bg-ink-700 hover:text-slate-200"
       >
         <ArchiveRestore size={14} />
@@ -146,7 +145,6 @@ export function WeekBoard() {
   const [editing, setEditing] = useState<Task | null>(null);
   const [showArchive, setShowArchive] = useState(false);
   const [showCompleted, setShowCompleted] = useState(false);
-  const [mobilePanel, setMobilePanel] = useState<'week' | 'inbox'>('week');
   const board = useRef<HTMLDivElement>(null);
   function centerToday() {
     const container = board.current;
@@ -154,7 +152,7 @@ export function WeekBoard() {
     const current = container.querySelector<HTMLElement>('.is-today');
     container.scrollLeft = current ? current.offsetLeft - (container.clientWidth - current.offsetWidth) / 2 : 0;
   }
-  useLayoutEffect(centerToday, [anchor, mobilePanel, isLoading, isError]);
+  useLayoutEffect(centerToday, [anchor, isLoading, isError]);
   // Mouse and touch need opposite activation rules. On touch, drag is
   // long-press (tolerance is finger wobble allowed during it); on mouse it is
   // distance — but the distance has to clear the drift of an ordinary click,
@@ -175,14 +173,14 @@ export function WeekBoard() {
   const days = weekDays(anchor, 1);
   const { data: events = [] } = useCalendarEvents(days[0], days[6]);
   const evByDay = eventsByDay(events);
-  // Archived tasks leave the board entirely — Inbox and day columns alike —
+  // Archived tasks leave the board entirely — Unscheduled and day columns alike —
   // until you open the archive. Newest-archived first once you do.
-  const inbox = columnOrder(tasks.filter((t) => t.date === null && !isArchived(t)));
-  const inboxOpen = inbox.filter((t) => !t.done).length;
+  const unscheduled = columnOrder(tasks.filter((t) => t.date === null && !isArchived(t)));
+  const unscheduledOpen = unscheduled.filter((t) => !t.done).length;
   const archived = tasks
     .filter((t) => isArchived(t))
     .sort((a, b) => (b.archivedAt ?? 0) - (a.archivedAt ?? 0));
-  // Falls back to the Inbox on its own once the archive empties out, so
+  // Falls back to Unscheduled on its own once the archive empties out, so
   // restoring the last task can't strand you on a blank column.
   const inArchive = showArchive && archived.length > 0;
   const byDateMap = new Map<string, Task[]>();
@@ -194,7 +192,7 @@ export function WeekBoard() {
   const dateLabel = (key: string, year = true) => keyToDate(key).toLocaleDateString(undefined, { month: 'short', day: 'numeric', ...(year ? { year: 'numeric' as const } : {}) });
 
   // Every column the board can drop onto, keyed the same way the droppables are.
-  const columns = new Map<string, Task[]>([[INBOX, inbox], ...days.map((k) => [k, byDate(k)] as const)]);
+  const columns = new Map<string, Task[]>([[UNSCHEDULED, unscheduled], ...days.map((k) => [k, byDate(k)] as const)]);
   const columnOfTask = new Map<string, string>();
   for (const [col, list] of columns) for (const t of list) columnOfTask.set(t.id, col);
 
@@ -211,7 +209,7 @@ export function WeekBoard() {
     // padding below the last card) — the latter means "put it at the end".
     const toCol = columns.has(overId) ? overId : columnOfTask.get(overId);
     if (!toCol) return;
-    const date = toCol === INBOX ? null : toCol;
+    const date = toCol === UNSCHEDULED ? null : toCol;
 
     const ids = (columns.get(toCol) ?? []).map((t) => t.id);
     if (columnOfTask.get(taskId) === toCol) {
@@ -234,7 +232,7 @@ export function WeekBoard() {
         </div>
         <div className="week-navigation flex items-center gap-1 rounded-lg border border-ink-600 bg-ink-800 p-1">
           <button className="btn px-2.5 py-2 hover:bg-ink-700" aria-label="Previous week" onClick={() => setAnchor(addDaysKey(anchor, -7))}><ChevronLeft size={16} /></button>
-          <button className="btn px-3 py-2 hover:bg-ink-700" onClick={() => { setMobilePanel('week'); setAnchor(todayKey()); centerToday(); }}>This week</button>
+          <button className="btn px-3 py-2 hover:bg-ink-700" onClick={() => { setAnchor(todayKey()); centerToday(); }}>This week</button>
           <button className="btn px-2.5 py-2 hover:bg-ink-700" aria-label="Next week" onClick={() => setAnchor(addDaysKey(anchor, 7))}><ChevronRight size={16} /></button>
         </div>
       </header>
@@ -248,38 +246,40 @@ export function WeekBoard() {
       {isLoading && <p role="status" className="text-sm text-slate-400">Loading your week…</p>}
       {isError && <p role="alert" className="text-sm text-rose-400">Your tasks could not be loaded. Please refresh to try again.</p>}
 
-      {!isLoading && !isError && <div className="planner-mobile-switch flex gap-1 rounded-lg border border-ink-600 bg-ink-800 p-1" aria-label="Planner view">
-        <button type="button" aria-pressed={mobilePanel === 'week'} onClick={() => setMobilePanel('week')} className={`btn flex-1 py-2 ${mobilePanel === 'week' ? 'bg-accent-soft text-accent' : 'text-slate-400'}`}>Week</button>
-        <button type="button" aria-pressed={mobilePanel === 'inbox'} onClick={() => setMobilePanel('inbox')} className={`btn flex-1 py-2 ${mobilePanel === 'inbox' ? 'bg-accent-soft text-accent' : 'text-slate-400'}`}>Inbox ({inboxOpen})</button>
-      </div>}
       {!isLoading && !isError && <DndContext
         sensors={sensors}
-        collisionDetection={closestCorners}
+        // Match where the user drops, even when the source card and target have very different widths.
+        collisionDetection={(args) => args.pointerCoordinates ? pointerWithin(args) : closestCorners(args)}
         onDragStart={() => { dragHappened.current = true; }}
         onDragCancel={clearDragSoon}
         onDragEnd={onDragEnd}
       >
-        {/* A seven-day agenda with a separate undated Inbox. */}
-        <div className="planner-layout" data-mobile-panel={mobilePanel}>
-          <div ref={board} className="week-days">{days.map((key) => <DayColumn key={key} dayKey={key} names={names} tasks={byDate(key)} events={evByDay.get(key) ?? []} onEdit={setEditing} dragHappened={dragHappened} showCompleted={showCompleted} />)}</div>
+        <div className="planner-layout">
+          <div ref={board} className="week-days" role="region" aria-label="Week schedule">{days.map((key) => <DayColumn key={key} dayKey={key} names={names} tasks={byDate(key)} events={evByDay.get(key) ?? []} onEdit={setEditing} dragHappened={dragHappened} showCompleted={showCompleted} />)}</div>
 
-          <aside className="planner-inbox">
-          <div className="inbox-panel card flex flex-col">
-            <div className="inbox-heading flex items-center justify-between gap-2">
-              <h2 className="flex items-center gap-2.5 text-sm font-bold"><span className="inbox-symbol"><Inbox size={17} /></span>{inArchive ? 'Archived' : 'Inbox'}</h2>
+          <section className="unscheduled-panel card flex flex-col" aria-labelledby="week-unscheduled">
+            <div className="unscheduled-heading flex items-center justify-between gap-2">
+              <div className="flex items-start gap-2.5">
+                <Inbox size={17} className="mt-0.5 shrink-0 text-accent" aria-hidden="true" />
+                <div>
+                  <h2 id="week-unscheduled" className="text-sm font-bold">{inArchive ? 'Archived' : 'Unscheduled'}</h2>
+                  {!inArchive && <p className="task-list-description">Tasks without a date, with or without a project.</p>}
+                </div>
+              </div>
               <span className="flex items-baseline gap-2">
                 {/* Only appears once something is archived, so it stays invisible
                     until it's earned. */}
                 {archived.length > 0 && (
                   <button
                     onClick={() => setShowArchive(!inArchive)}
-                    title={inArchive ? 'Back to the Inbox' : 'Show archived tasks'}
+                    aria-label={inArchive ? 'Back to Unscheduled' : `Show archived tasks (${archived.length})`}
+                    title={inArchive ? 'Back to Unscheduled' : 'Show archived tasks'}
                     className={`flex items-center gap-1 self-center rounded px-1.5 py-0.5 text-xs font-semibold transition hover:bg-ink-700 ${inArchive ? 'text-accent' : 'text-slate-500 hover:text-slate-300'}`}
                   >
                     <Archive size={12} /> {archived.length}
                   </button>
                 )}
-                {!inArchive && <span className="inbox-count">{inboxOpen}</span>}
+                {!inArchive && <span className="unscheduled-count">{unscheduledOpen}</span>}
               </span>
             </div>
             {inArchive ? (
@@ -296,29 +296,27 @@ export function WeekBoard() {
               </div>
             ) : (
               <>
-                <DropColumn id={INBOX}>
-                  <SortableContext items={inbox.map((t) => t.id)} strategy={verticalListSortingStrategy}>
-                    {inbox.filter((t) => showCompleted || !t.done).map((t) => (
+                <DropColumn id={UNSCHEDULED}>
+                  <SortableContext items={unscheduled.map((t) => t.id)} strategy={verticalListSortingStrategy}>
+                    {unscheduled.filter((t) => showCompleted || !t.done).map((t) => (
                       <DraggableTask
                         key={t.id}
                         task={t}
                         projectName={names.get(t.projectId ?? '')}
-                        index={numberOf(inbox, t)}
+                        index={numberOf(unscheduled, t)}
                         onEdit={setEditing}
                         dragHappened={dragHappened}
                         onArchive={(task) => save.mutate({ id: task.id, archivedAt: Date.now() })}
                       />
                     ))}
                   </SortableContext>
-                  {inbox.length === 0 && <p className="px-1 py-2 text-sm text-slate-500">Capture tasks here, then open a task to choose its date.</p>}
-                  {!showCompleted && inbox.length > 0 && inboxOpen === 0 && <p className="px-1 py-2 text-sm text-slate-500">Inbox clear. Completed tasks are hidden.</p>}
+                  {unscheduled.length === 0 && <p className="px-1 py-2 text-sm text-slate-500">No unscheduled tasks.</p>}
+                  {!showCompleted && unscheduled.length > 0 && unscheduledOpen === 0 && <p className="px-1 py-2 text-sm text-slate-500">No open unscheduled tasks. Completed tasks are hidden.</p>}
                 </DropColumn>
-                <div className="mt-2"><QuickAdd date={null} placeholder="Capture a task…" compact /></div>
+                <div className="mt-2"><QuickAdd date={null} listName="Unscheduled" placeholder="Add a task without a date…" compact /></div>
               </>
             )}
-          </div>
-          <HabitGlance />
-          </aside>
+          </section>
         </div>
       </DndContext>}
 

@@ -25,7 +25,7 @@ export interface DayAdherence {
  * day, which can never read as done and would otherwise hold every day below
  * 100% forever. Two things only history has to answer:
  *
- * - A habit contributes nothing to days before it was created. A habit added
+ * - A habit contributes nothing on a hidden day or before it was created. A habit added
  *   yesterday must not paint the week behind it red.
  * - A rest day asks for nothing: `total` is 0 and the row is flagged, so the UI
  *   can draw it as skipped rather than failed. Rest days are transparent to
@@ -66,7 +66,7 @@ export function adherenceDays(
     let done = 0;
     let total = 0;
     for (const h of daily) {
-      if (dayKey(h.createdAt) > date) continue; // did not exist yet
+      if (h.hiddenOn === date || dayKey(h.createdAt) > date) continue;
       const goal = effectiveGoal(h, ts, vacationDays);
       if (h.kind === 'time' && !(goal != null && goal > 0)) continue; // never completable
       total += 1;

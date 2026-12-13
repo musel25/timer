@@ -23,7 +23,7 @@ describe('top navigation', () => {
     expect(nav.querySelector('a[href="/stats"], a[href="/settings/progress"], a[href="/grind/"]')).toBeNull();
     fireEvent.click(screen.getByRole('link', { name: 'Settings' }));
     expect(screen.getByText('settings page')).toBeDefined();
-    expect(nav.querySelector('a[href="/desktops"]')).toBeNull();
+    expect(nav.querySelector('a[href="/desktops"], a[href="/habits"]')).toBeNull();
   });
 
   it('maps number shortcuts to visible tab order and ignores typing', () => {
@@ -31,11 +31,11 @@ describe('top navigation', () => {
     fireEvent.keyDown(window, { key: '1' });
     expect(screen.getByText('today page')).toBeDefined();
     fireEvent.keyDown(window, { key: '3' });
-    expect(screen.getByText('habits page')).toBeDefined();
+    expect(screen.getByText('timer page')).toBeDefined();
     const input = document.createElement('input');
     document.body.append(input);
     fireEvent.keyDown(input, { key: '2' });
-    expect(screen.getByText('habits page')).toBeDefined();
+    expect(screen.getByText('timer page')).toBeDefined();
     input.remove();
   });
 
