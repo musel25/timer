@@ -16,4 +16,12 @@ describe('QuickAdd', () => {
     act(() => mutate.mock.calls.at(-1)![1].onSuccess());
     expect(input.value).toBe('');
   });
+
+  it('uses the destination label when a dated list or project is provided', () => {
+    render(<QuickAdd date="2026-12-12" listName="Quick tasks" />);
+    const input = screen.getByRole('textbox', { name: 'Add task to Quick tasks' });
+    fireEvent.change(input, { target: { value: 'Buy stamps' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create task in Quick tasks' }));
+    expect(mutate).toHaveBeenCalledWith({ title: 'Buy stamps', date: '2026-12-12' }, expect.any(Object));
+  });
 });

@@ -42,14 +42,14 @@ export function QuickAdd({
 
       <input
         className="w-full min-w-0 bg-transparent text-sm outline-none placeholder:text-slate-500"
-        aria-label={date ? `Add task for ${date}` : destination ? `Add task to ${destination}` : 'Add task without a date'}
+        aria-label={destination ? `Add task to ${destination}` : date ? `Add task for ${date}` : 'Add task without a date'}
         autoFocus={!!onDismiss}
         onKeyDown={(e) => { if (e.key === 'Escape') onDismiss?.(); }}
         placeholder={placeholder}
         value={title}
         onChange={(e) => setTitle(e.target.value)}
       />
-      <button type="submit" aria-label={date ? `Create task for ${date}` : destination ? `Create task in ${destination}` : 'Create task without a date'} disabled={!title.trim() || save.isPending} className="flex h-7 w-7 shrink-0 items-center justify-center rounded text-slate-400 hover:bg-ink-700 hover:text-accent disabled:opacity-30"><Plus size={16} /></button>
+      <button type="submit" aria-label={destination ? `Create task in ${destination}` : date ? `Create task for ${date}` : 'Create task without a date'} disabled={!title.trim() || save.isPending} className="flex h-7 w-7 shrink-0 items-center justify-center rounded text-slate-400 hover:bg-ink-700 hover:text-accent disabled:opacity-30"><Plus size={16} /></button>
       {save.isError && <span role="alert" className="text-xs text-rose-400">Could not save</span>}
     </form>
   );
