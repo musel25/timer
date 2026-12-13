@@ -140,7 +140,7 @@ export function TaskEditor({ task, onClose }: { task: Task; onClose: () => void 
           <span className="label">Scheduled date</span>
           <input type="date" className="input" value={date} onChange={(e) => setDate(e.target.value)} />
         </label>
-        {date ? <button type="button" className="text-sm text-accent hover:underline" onClick={() => setDate('')}>Move to inbox instead</button> : <p className="text-sm text-slate-400">In your inbox, ready to schedule.</p>}
+        {date ? <button type="button" className="text-sm text-accent hover:underline" onClick={() => setDate('')}>Move to Unscheduled</button> : <p className="text-sm text-slate-400">Unscheduled. Choose a date to add it to Today or Week.</p>}
         <label className="block space-y-1.5"><span className="label">Project</span><select className="input" value={projectId} onChange={(event) => setProjectId(event.target.value)}><option value="">No project</option>{projects.map((project) => <option key={project.id} value={project.id}>{project.name}</option>)}</select></label>
         {actionError && <p role="alert" className="text-sm text-rose-400">{actionError}</p>}
         <div className="flex items-center justify-between pt-1">

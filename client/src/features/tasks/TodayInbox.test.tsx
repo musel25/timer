@@ -131,7 +131,7 @@ describe('Today inbox actions', () => {
     const capture = screen.getByRole('textbox', { name: 'Add task to Website' });
     fireEvent.change(capture, { target: { value: 'Ship' } });
     fireEvent.submit(capture.closest('form')!);
-    expect(saveTask).toHaveBeenCalledWith({ title: 'Ship', projectId: 'site', date: null }, expect.any(Object));
+    expect(saveTask).toHaveBeenCalledWith({ title: 'Ship', projectId: 'site', date: todayKey() }, expect.any(Object));
     expect(screen.getByRole('button', { name: 'Review homepage Check the first viewport' })).toBeDefined();
     fireEvent.click(screen.getByRole('button', { name: 'Mark Review homepage in progress' }));
     expect(saveTask).toHaveBeenCalledWith({ id: 'one', status: 'in_progress' });
@@ -206,21 +206,23 @@ describe('Today inbox actions', () => {
     expect(log.mock.calls[0][0]).toMatchObject({ habitId: 'lang', minutes: 10 });
     expect(screen.queryByRole('button', { name: /Quick log Journal/ })).toBeNull();
   });
-  it('puts tasks without a project in Quick tasks regardless of whether they have a date', () => {
+  it('hides unscheduled tasks on Today and schedules new Quick tasks for today', () => {
     tasksQuery.mockReturnValue({ data: [
       { ...task, date: null },
       { ...task, id: 'dated-quick', title: 'Call the dentist', notes: null, projectId: null },
       { ...task, id: 'undated-quick', title: 'Pick up laundry', notes: null, projectId: null, date: null },
+      { ...task, id: 'undated-snoozed', title: 'Sort receipts', notes: null, projectId: null, date: null, snoozedUntil: Date.now() + 3600000 },
     ] });
     render(<MemoryRouter><TodayInbox /></MemoryRouter>);
     const quick = within(screen.getByRole('region', { name: 'Quick tasks' }));
     expect(quick.getByRole('button', { name: 'Call the dentist' })).toBeDefined();
-    expect(quick.getByRole('button', { name: 'Pick up laundry' })).toBeDefined();
-    expect(quick.queryByText(task.title)).toBeNull();
+    expect(quick.queryByText('Pick up laundry')).toBeNull();
+    expect(screen.queryByText(task.title)).toBeNull();
+    expect(screen.queryByText(/Snoozed/)).toBeNull();
     const capture = quick.getByRole('textbox', { name: 'Add task to Quick tasks' });
     fireEvent.change(capture, { target: { value: 'Buy stamps' } });
     fireEvent.click(quick.getByRole('button', { name: 'Create task in Quick tasks' }));
-    expect(saveTask).toHaveBeenCalledWith({ title: 'Buy stamps', date: null }, expect.any(Object));
+    expect(saveTask).toHaveBeenCalledWith({ title: 'Buy stamps', date: todayKey() }, expect.any(Object));
   });
 
   it('lets you add the first task immediately after making a project', () => {

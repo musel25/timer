@@ -71,8 +71,8 @@ function InboxTask({ task, onOpen, onSettle, onStart, onSnooze, busy, projectNam
   </div>;
 }
 
-function ProjectGroup({ project, rows, renderRow, onDelete, busy, newProject = false }: {
-  project: Project; rows: Task[]; renderRow: (task: Task) => React.ReactNode; onDelete: () => void; busy: boolean; newProject?: boolean;
+function ProjectGroup({ project, rows, renderRow, today, onDelete, busy, newProject = false }: {
+  project: Project; rows: Task[]; renderRow: (task: Task) => React.ReactNode; today: string; onDelete: () => void; busy: boolean; newProject?: boolean;
 }) {
   const [adding, setAdding] = useState(newProject);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -87,7 +87,7 @@ function ProjectGroup({ project, rows, renderRow, onDelete, busy, newProject = f
       </div>
     </div>
     {rows.map(renderRow)}
-    {adding && <div className="today-capture"><QuickAdd date={null} projectId={project.id} projectName={project.name}
+    {adding && <div className="today-capture"><QuickAdd date={today} projectId={project.id} projectName={project.name}
       onDismiss={() => { setAdding(false); trigger.current?.focus(); }} placeholder={`Add to ${project.name}…`} compact /></div>}
   </DroppableGroup>;
 }
@@ -150,7 +150,7 @@ export function TodayInbox() {
   const agenda = eventsByDay(events).get(today) ?? [];
   const rows = visibleTodayTasks(tasks, today, now);
   const snoozed = tasks.filter(t => !t.done && t.archivedAt == null && t.hiddenOn !== today &&
-    (!t.date || t.date <= today) && t.snoozedUntil != null && t.snoozedUntil > now)
+    t.date != null && t.date <= today && t.snoozedUntil != null && t.snoozedUntil > now)
     .sort((a, b) => a.snoozedUntil! - b.snoozedUntil!);
   const finishedWork = tasks.some(task => task.done && task.completedAt != null && dateToKey(new Date(task.completedAt)) === today);
   const deferredWork = snoozed.length > 0;
@@ -263,7 +263,7 @@ export function TodayInbox() {
           >
             {rows.length === 0 && <ClearInbox finishedWork={finishedWork} deferredWork={deferredWork} />}
             {groups.map(project =>
-              <ProjectGroup key={project.id} project={project} newProject={project.id === createdProject} rows={byProject.get(project.id)!} renderRow={taskRow} busy={busy}
+              <ProjectGroup key={project.id} project={project} today={today} newProject={project.id === createdProject} rows={byProject.get(project.id)!} renderRow={taskRow} busy={busy}
                 onDelete={() => {
                   const taskIds = tasks.filter(t => t.projectId === project.id).map(t => t.id);
                   projectDelete.mutate(project.id, { onSuccess: () => {
@@ -278,7 +278,7 @@ export function TodayInbox() {
                 <span>{ungrouped.length}</span>
               </div>
               {ungrouped.map(taskRow)}
-              <div className="today-capture"><QuickAdd date={null} listName="Quick tasks" placeholder="Add a quick task…" compact /></div>
+              <div className="today-capture"><QuickAdd date={today} listName="Quick tasks" placeholder="Add a quick task…" compact /></div>
             </DroppableGroup>
             {inProgress.length > 0 && <DroppableGroup id={TODAY_PROGRESS_DROP}>
               <div className="today-group-heading"><CircleDot size={17}/><h2>In progress</h2><span>{inProgress.length}</span></div>
