@@ -189,8 +189,19 @@ export const useProjects = () => useQuery({ queryKey: ['projects'], queryFn: () 
 export function useSaveProject() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (name: string) => api.post<Project>('/projects', { name }),
+    mutationFn: (input: string | { name: string; sortOrder?: number }) =>
+      api.post<Project>('/projects', typeof input === 'string' ? { name: input } : input),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['projects'] }),
+  });
+}
+export function useDeleteProject() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api.del(`/projects/${id}`),
+    onSuccess: () => Promise.all([
+      qc.invalidateQueries({ queryKey: ['projects'] }),
+      qc.invalidateQueries({ queryKey: ['tasks'] }),
+    ]),
   });
 }
 export const useTasks = () => useQuery({ queryKey: ['tasks'], queryFn: () => api.get<Task[]>('/tasks') });

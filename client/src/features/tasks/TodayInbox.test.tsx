@@ -8,6 +8,7 @@ import { TodayInbox } from './TodayInbox';
 const { saveTask, settleTask, tasksQuery } = vi.hoisted(() => ({ saveTask: vi.fn(), settleTask: vi.fn(), tasksQuery: vi.fn() }));
 const log = vi.fn();
 const createProject = vi.fn();
+const deleteProject = vi.fn();
 const projects = [{ id: 'site', name: 'Website', sortOrder: 1 }];
 const remove = vi.fn();
 const routine: Habit = {
@@ -41,6 +42,7 @@ vi.mock('../../lib/hooks', () => ({
   useSaveTask: () => ({ mutate: saveTask, isPending: false, isError: false }),
   useToggleTask: () => ({ mutate: settleTask, isPending: false, isError: false }),
   useSaveProject: () => ({ mutate: createProject, isPending: false, isError: false }),
+  useDeleteProject: () => ({ mutate: deleteProject, isPending: false, isError: false }),
 }));
 
 const routinesPanel = () => within(screen.getByRole('region', { name: 'Routines' }));
@@ -151,11 +153,23 @@ describe('Today inbox actions', () => {
     act(() => saveTask.mock.calls[1][1].onSuccess());
     expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
   });
-  it('lets a started task return to the ready queue', () => {
-    task.status = 'in_progress';
+  it('lets a started task return to its list without labeling the action Ready', () => {
+    tasksQuery.mockReturnValue({ data: [
+      { ...task, status: 'in_progress' },
+      { ...task, id: 'quick', title: 'Call the dentist', notes: null, projectId: null, status: 'in_progress' },
+    ] });
     render(<MemoryRouter><TodayInbox /></MemoryRouter>);
-    fireEvent.click(screen.getByRole('button', { name: 'Move Review homepage back to ready' }));
+    const projectButton = screen.getByRole('button', { name: 'Move Review homepage back to Website' });
+    expect(projectButton.textContent).toBe('Move back');
+    expect(projectButton.getAttribute('title')).toBe('Move back to Website');
+    fireEvent.click(projectButton);
     expect(saveTask).toHaveBeenCalledWith({ id: 'one', status: 'ready' });
+    const quickButton = screen.getByRole('button', { name: 'Move Call the dentist back to Quick tasks' });
+    expect(quickButton.textContent).toBe('Move back');
+    expect(quickButton.getAttribute('title')).toBe('Move back to Quick tasks');
+    fireEvent.click(quickButton);
+    expect(saveTask).toHaveBeenCalledWith({ id: 'quick', status: 'ready' });
+    expect(screen.queryByText(/^Ready$/)).toBeNull();
   });
   it('can bring a snoozed task back after reopening Today', () => {
     task.snoozedUntil = Date.now() + 3600000;
@@ -218,6 +232,65 @@ describe('Today inbox actions', () => {
     projects.push(project);
     act(() => createProject.mock.calls[0][1].onSuccess(project));
     expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Add task to Studio' }));
+  });
+
+  it('keeps empty projects visible even after creating another project', () => {
+    tasksQuery.mockReturnValue({ data: [], isLoading: false, isError: false });
+    render(<MemoryRouter><TodayInbox /></MemoryRouter>);
+    expect(screen.getByRole('heading', { name: 'Website' })).toBeDefined();
+    expect(screen.queryByText(/Projects with no ready tasks/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Add project' }));
+    fireEvent.change(screen.getByLabelText('Project name'), { target: { value: 'Studio' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create project' }));
+    const project = { id: 'studio', name: 'Studio', sortOrder: 2 };
+    projects.push(project);
+    act(() => createProject.mock.calls[0][1].onSuccess(project));
+    expect(screen.getByRole('heading', { name: 'Website' })).toBeDefined();
+    expect(screen.getByRole('heading', { name: 'Studio' })).toBeDefined();
+  });
+
+  it('deletes a project immediately via X and restores it with its tasks on Undo or Ctrl+Z', () => {
+    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    try {
+      render(<MemoryRouter><TodayInbox /></MemoryRouter>);
+      fireEvent.click(screen.getByRole('button', { name: 'Delete project Website' }));
+      expect(confirmSpy).not.toHaveBeenCalled();
+      expect(deleteProject).toHaveBeenCalledWith('site', expect.any(Object));
+      act(() => deleteProject.mock.calls[0][1].onSuccess());
+      expect(screen.getByText('Deleted project “Website”')).toBeDefined();
+      fireEvent.keyDown(window, { key: 'z', ctrlKey: true });
+      expect(createProject).toHaveBeenCalledWith({ name: 'Website', sortOrder: 1 }, expect.any(Object));
+      act(() => createProject.mock.calls[0][1].onSuccess({ id: 'site-restored', name: 'Website', sortOrder: 1 }));
+      expect(saveTask).toHaveBeenCalledWith({ id: 'one', projectId: 'site-restored' });
+      expect(screen.queryByText('Deleted project “Website”')).toBeNull();
+    } finally { confirmSpy.mockRestore(); }
+  });
+
+  it('moves a quick task into a project via drag and drop', async () => {
+    tasksQuery.mockReturnValue({ data: [
+      { ...task, id: 'quick', title: 'Call the dentist', notes: null, projectId: null, status: 'ready' },
+    ], isLoading: false, isError: false });
+    render(<MemoryRouter><TodayInbox /></MemoryRouter>);
+    const projectSection = screen.getByRole('heading', { name: 'Website' }).closest('section') as HTMLElement;
+    const quickRow = screen.getByRole('button', { name: 'Call the dentist' }).closest('.today-row') as HTMLElement;
+    const quickSection = screen.getByRole('region', { name: 'Quick tasks' }) as HTMLElement;
+    const rect = (top: number, bottom: number) => ({
+      left: 0, right: 300, top, bottom, width: 300, height: bottom - top, x: 0, y: top, toJSON: () => ({}),
+    });
+    vi.spyOn(projectSection, 'getBoundingClientRect').mockReturnValue(rect(0, 100));
+    vi.spyOn(quickSection, 'getBoundingClientRect').mockReturnValue(rect(120, 240));
+    vi.spyOn(quickRow, 'getBoundingClientRect').mockReturnValue(rect(150, 200));
+
+    fireEvent.mouseDown(quickRow, { clientX: 40, clientY: 170, button: 0 });
+    fireEvent.mouseMove(document, { clientX: 40, clientY: 140, button: 0 });
+    fireEvent.mouseMove(document, { clientX: 40, clientY: 50, button: 0 });
+    fireEvent.mouseUp(document, { clientX: 40, clientY: 50, button: 0 });
+    fireEvent.click(quickRow);
+    // Let dnd-kit's 50ms post-drag click-capture listener expire before later tests.
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 60)); });
+
+    expect(saveTask).toHaveBeenCalledWith({ id: 'quick', projectId: 'site' });
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
   it('puts all task groups above the routines panel and keeps habit tracking off Today', () => {
     task.status = 'in_progress';
