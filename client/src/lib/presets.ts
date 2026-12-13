@@ -22,21 +22,21 @@ export function presetSeconds(p: TimerPreset): number {
   return (c.prepSeconds ?? 0) + c.sets * perSet + (c.cooldownSeconds ?? 0);
 }
 
+export function pomodoroRunSpec(config: PomodoroConfig, label: string): RunSpec {
+  const prep = pomodoroPrep(config);
+  const phases = buildPomodoroPhases(config, '', prep);
+  return {
+    type: 'interval',
+    config: { prepSeconds: prep, sets: config.rounds, intervals: [], cooldownSeconds: 0 },
+    label,
+    plannedSeconds: workSeconds(phases),
+    phases,
+    trackMode: 'focus',
+  };
+}
+
 export function runSpecFromPreset(p: TimerPreset): RunSpec {
-  if (p.type === 'pomodoro') {
-    const cfg = p.config as PomodoroConfig;
-    const prep = pomodoroPrep(cfg);
-    const phases = buildPomodoroPhases(cfg, '', prep);
-    return {
-      type: 'interval',
-      config: { prepSeconds: prep, sets: cfg.rounds, intervals: [], cooldownSeconds: 0 },
-      label: p.name,
-      timerId: p.id,
-      plannedSeconds: workSeconds(phases),
-      phases,
-      trackMode: 'focus',
-    };
-  }
+  if (p.type === 'pomodoro') return { ...pomodoroRunSpec(p.config as PomodoroConfig, p.name), timerId: p.id };
   return {
     type: p.type,
     config: p.config as SimpleConfig | IntervalConfig,

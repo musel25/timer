@@ -1,4 +1,5 @@
-import { Flame } from 'lucide-react';
+import { Flame, Repeat2 } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { useHabits, useRestDays, useSessions, useVacationDays } from '../../lib/hooks';
 import { adherenceDays } from '../../lib/adherence';
 import { currentStreak } from '../../lib/stats';
@@ -19,12 +20,24 @@ function fill(done: number, total: number): string {
  * The one-line answer to "am I following my habits?": streak, today's daily
  * habits as a bar, and the last week as squares.
  *
- * It supports the Week planner with a compact habit summary.
+ * It supports Today and Week with a compact habit summary.
  *
  * Minutes are on purpose absent. Minutes are the input; whether the day's
  * habits got done is the outcome, and only the outcome belongs in a glance.
  */
-export function HabitPulse() {
+export function HabitGlance() {
+  return (
+    <section className="habit-glance">
+      <div className="mb-5 flex items-center justify-between gap-2">
+        <h2 className="flex items-center gap-2 text-sm font-bold"><Repeat2 size={16} className="shrink-0 text-accent" />Habits today</h2>
+        <Link to="/habits" className="text-xs font-semibold text-accent hover:underline">View habits</Link>
+      </div>
+      <HabitPulse />
+    </section>
+  );
+}
+
+function HabitPulse() {
   const { data: habits = [] } = useHabits();
   const { data: sessions = [] } = useSessions();
   const { data: restDayRows = [] } = useRestDays();

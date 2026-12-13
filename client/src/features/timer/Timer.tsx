@@ -1,7 +1,5 @@
-import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Plus, Play } from 'lucide-react';
-import { Stepper } from '../../components/Stepper';
 import { useDeleteTimer, useSaveTimer, useSessions, useTimers } from '../../lib/hooks';
 import { describeBlock, runSpecFromPreset, type BlockShape } from '../../lib/presets';
 import { studyByDay } from '../../lib/studyTracking';
@@ -10,16 +8,12 @@ import { addDays, dayKey, humanDuration, startOfToday } from '../../lib/time';
 import { useRun } from '../run/RunContext';
 import type { TimerPreset } from '../../lib/types';
 
-/** Long enough to be a real go, short enough that starting it costs nothing. */
-const DEFAULT_QUICK_MINUTES = 10;
-
-/** Unified Timer page: a compact quick-start, then the saved-timers grid (tap to launch). */
 export function Timer() {
   const { data: timers = [] } = useTimers();
   const { data: sessions = [] } = useSessions();
   const del = useDeleteTimer();
   const save = useSaveTimer();
-  const { startRun } = useRun();
+  const { activeRun, openRun, startRun } = useRun();
   const active = timers.filter((t) => !t.archived);
 
   return (
@@ -28,15 +22,23 @@ export function Timer() {
         <h1 className="page-title">Timer</h1>
       </header>
 
-      <QuickStart />
-
-      <StudyRecord days={studyByDay(sessions)} />
+      {activeRun && <div className="card flex flex-wrap items-center justify-between gap-4 p-5">
+        <div className="min-w-0">
+          <p className="text-sm text-slate-400">Timer in progress</p>
+          <p className="break-words font-semibold">{activeRun.label}</p>
+        </div>
+        <button type="button" className="btn-accent px-4 py-2" aria-haspopup="dialog"
+          onClick={event => openRun(event.currentTarget)}>Open timer</button>
+      </div>}
 
       <div className="space-y-3">
         <div className="flex items-center justify-between">
           <h2 className="label">Saved timers</h2>
           <Link to="/timers/new" className="btn-accent px-3 py-2 text-sm"><Plus size={15} /> New</Link>
         </div>
+        {activeRun && active.length > 0 && (
+          <p className="text-sm text-slate-400">Stop or finish the current timer to start a saved timer.</p>
+        )}
 
         {active.length === 0 ? (
           <p className="py-8 text-center text-slate-500">
@@ -48,6 +50,7 @@ export function Timer() {
               <TimerCard
                 key={t.id}
                 preset={t}
+                canStart={!activeRun}
                 onStart={() => startRun(runSpecFromPreset(t))}
                 onDuplicate={() => save.mutate({ name: `${t.name} copy`, type: t.type, config: t.config })}
                 onDelete={() => del.mutate(t.id)}
@@ -56,6 +59,7 @@ export function Timer() {
           </div>
         )}
       </div>
+      <StudyRecord days={studyByDay(sessions)} />
     </div>
   );
 }
@@ -100,38 +104,6 @@ function StudyRecord({ days }: { days: ReturnType<typeof studyByDay> }) {
   );
 }
 
-function QuickStart() {
-  const { startRun } = useRun();
-  const save = useSaveTimer();
-  const [minutes, setMinutes] = useState(DEFAULT_QUICK_MINUTES);
-
-  function start() {
-    startRun({
-      type: 'simple',
-      label: 'Timer',
-      plannedSeconds: minutes * 60,
-      config: { totalSeconds: minutes * 60, prepSeconds: 0 },
-    });
-  }
-  function savePreset() {
-    save.mutate({ name: `${minutes} min`, type: 'simple', config: { totalSeconds: minutes * 60, prepSeconds: 0 } });
-  }
-
-  return (
-    <div className="card p-5">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <Stepper label="Quick start" value={minutes} onChange={setMinutes} min={1} max={180} suffix="min" />
-        <div className="flex gap-2">
-          <button className="btn-accent px-5 py-3 text-base" onClick={start}>
-            <Play size={18} fill="currentColor" /> Start
-          </button>
-          <button className="btn-outline px-4 py-3" onClick={savePreset} disabled={save.isPending}>Save</button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
 /** The block drawn to scale: one stripe per phase, so a 25/5 rhythm is visible
  *  before you read a word of it. */
 function BlockBar({ shape }: { shape: BlockShape }) {
@@ -151,11 +123,13 @@ function BlockBar({ shape }: { shape: BlockShape }) {
 
 function TimerCard({
   preset,
+  canStart,
   onStart,
   onDuplicate,
   onDelete,
 }: {
   preset: TimerPreset;
+  canStart: boolean;
   onStart: () => void;
   onDuplicate: () => void;
   onDelete: () => void;
@@ -163,13 +137,8 @@ function TimerCard({
   const shape = describeBlock(preset);
   return (
     <div
-      role="button"
-      tabIndex={0}
-      onClick={onStart}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onStart(); }
-      }}
-      className="card flex cursor-pointer flex-col gap-4 p-5 transition hover:border-accent/50"
+      onClick={canStart ? onStart : undefined}
+      className={`card flex flex-col gap-4 p-5${canStart ? ' cursor-pointer transition hover:border-accent/50' : ''}`}
     >
       <div className="flex items-baseline justify-between gap-3">
         <div className="truncate font-semibold">{preset.name}</div>
@@ -196,11 +165,12 @@ function TimerCard({
         {shape.detail.map((line) => <div key={line}>{line}</div>)}
       </div>
 
-      <button className="btn-accent w-full py-3 text-base" onClick={(e) => { e.stopPropagation(); onStart(); }}>
+      <button type="button" className="btn-accent w-full py-3 text-base" aria-label={`Start ${preset.name}`}
+        disabled={!canStart} onClick={(event) => { event.stopPropagation(); onStart(); }}>
         <Play size={18} fill="currentColor" /> Start
       </button>
 
-      <div className="flex gap-3 text-xs text-slate-500" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+      <div className="flex gap-3 text-xs text-slate-500" onClick={(event) => event.stopPropagation()}>
         <Link to={`/timers/${preset.id}`} className="hover:text-slate-300">Edit</Link>
         <button className="hover:text-slate-300" onClick={onDuplicate}>Duplicate</button>
         <button className="hover:text-rose-400" onClick={onDelete}>Delete</button>

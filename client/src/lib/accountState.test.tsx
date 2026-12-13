@@ -3,6 +3,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { createElement } from 'react';
+import { MemoryRouter } from 'react-router-dom';
 import { Login } from '../features/auth/Login';
 import { initOfflineQueue, offlineAccountId } from './offlineQueue';
 afterEach(() => { vi.unstubAllGlobals(); localStorage.clear(); });
@@ -41,7 +42,7 @@ it('clears private queries before logout and tells other tabs to discover the ac
     return Promise.resolve(new Response(JSON.stringify(url.includes('/auth/me') ? { user: null } : [])));
   });
   vi.stubGlobal('fetch', fetcher);
-  const view = render(createElement(QueryClientProvider, { client }, createElement(SettingsPage)));
+  const view = render(createElement(QueryClientProvider, { client }, createElement(MemoryRouter, null, createElement(SettingsPage))));
   fireEvent.click(screen.getByRole('button', { name: 'Sign out' }));
   await waitFor(() => expect(atLogout).toEqual({ notes: undefined, account: null }));
   await waitFor(() => expect(localStorage.getItem('timer_auth_change')).toBeTruthy());

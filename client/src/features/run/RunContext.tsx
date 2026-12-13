@@ -9,12 +9,27 @@ import { loadRun, saveRun, liveElapsedMs, isStale } from './activeRunStore';
 interface RunSlot { ownerId: string | null; spec: RunSpec; key: number; startedAtEpoch: number; resumeElapsed: number }
 
 interface RunCtx {
-  /** Start the single shared run (saved timer or quick focus block). Replaces any current run. */
+  /** Start the single shared run only if the current account has none. */
   startRun: (spec: RunSpec) => void;
+  activeRun: RunSpec | null;
+  openRun: (trigger: HTMLElement) => void;
 }
 
-const Ctx = createContext<RunCtx>({ startRun: () => {} });
+const Ctx = createContext<RunCtx>({ startRun: () => {}, activeRun: null, openRun: () => {} });
 export const useRun = () => useContext(Ctx);
+
+function restoreRun(): RunSlot | null {
+  const now = Date.now();
+  const snapshot = loadRun('foreground');
+  if (!snapshot || snapshot.status === 'done' || isStale(snapshot, now)) return null;
+  return {
+    ownerId: snapshot.ownerId ?? null,
+    spec: snapshot.spec,
+    key: 0,
+    startedAtEpoch: snapshot.startedAtEpoch,
+    resumeElapsed: liveElapsedMs(snapshot, now) / 1000,
+  };
+}
 
 /**
  * Holds the single run above the router so the engine keeps ticking while the
@@ -24,44 +39,59 @@ export const useRun = () => useContext(Ctx);
  */
 export function RunProvider({ children }: { children: ReactNode }) {
   const { data: me } = useMe();
-  const [run, setRun] = useState<RunSlot | null>(null);
+  const ownerId = me?.user?.id ?? null;
+  const [run, setRun] = useState(restoreRun);
+  const runRef = useRef(run);
   const keyRef = useRef(0);
+  const [expanded, setExpanded] = useState(false);
+  const visible = ownerId !== null && run?.ownerId === ownerId;
 
-  // Rehydrate a persisted run once on mount — resume exactly where wall-clock says.
   useEffect(() => {
-    const now = Date.now();
-    const g = loadRun('foreground');
-    if (g && g.status !== 'done' && !isStale(g, now)) {
-      keyRef.current += 1;
-      setRun({ ownerId: g.ownerId ?? null, spec: g.spec, key: keyRef.current, startedAtEpoch: g.startedAtEpoch, resumeElapsed: liveElapsedMs(g, now) / 1000 });
-    } else if (g) saveRun('foreground', null);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    if (!runRef.current && loadRun('foreground')) saveRun('foreground', null);
   }, []);
 
-  const startRun = useCallback((s: RunSpec) => {
+  const startRun = useCallback((spec: RunSpec) => {
+    if (ownerId === null || ownerId !== offlineAccountId()) return;
+    if (runRef.current?.ownerId === ownerId) return;
     unlockAudio(); // inside the click gesture — unlock audio for mobile
     requestNotificationPermission();
-    keyRef.current += 1;
-    setRun({ ownerId: offlineAccountId(), spec: s, key: keyRef.current, startedAtEpoch: Date.now(), resumeElapsed: 0 });
+    const next = { ownerId, spec, key: ++keyRef.current, startedAtEpoch: Date.now(), resumeElapsed: 0 };
+    runRef.current = next;
+    setExpanded(false);
+    setRun(next);
+  }, [ownerId]);
+
+  const openRun = (trigger: HTMLElement) => {
+    if (ownerId !== null && ownerId === offlineAccountId() && runRef.current?.ownerId === ownerId) {
+      trigger.focus({ preventScroll: true });
+      setExpanded(true);
+    }
+  };
+  const closeRun = useCallback(() => {
+    runRef.current = null;
+    saveRun('foreground', null);
+    setExpanded(false);
+    setRun(null);
   }, []);
 
-  const closeRun = useCallback(() => { saveRun('foreground', null); setRun(null); }, []);
-
   return (
-    <Ctx.Provider value={{ startRun }}>
+    <Ctx.Provider value={{ startRun, activeRun: visible ? run.spec : null, openRun }}>
       {children}
       {run && (
-        <div hidden={run.ownerId === null || run.ownerId !== me?.user?.id}>
-        <ActiveRun
-          key={run.key}
-          spec={run.spec}
-          ownerId={run.ownerId}
-          visible={run.ownerId !== null && run.ownerId === me?.user?.id}
-          startedAtEpoch={run.startedAtEpoch}
-          resumeElapsed={run.resumeElapsed}
-          onClose={closeRun}
-          onAgain={startRun}
-        />
+        <div hidden={!visible}>
+          <ActiveRun
+            key={run.key}
+            spec={run.spec}
+            ownerId={run.ownerId}
+            visible={visible}
+            expanded={expanded}
+            startedAtEpoch={run.startedAtEpoch}
+            resumeElapsed={run.resumeElapsed}
+            onClose={closeRun}
+            onAgain={startRun}
+            onExpand={openRun}
+            onMinimize={() => setExpanded(false)}
+          />
         </div>
       )}
     </Ctx.Provider>

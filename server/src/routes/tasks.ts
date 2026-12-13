@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import { and, asc, eq, sql } from 'drizzle-orm';
 import { db } from '../db';
-import { tasks, taskAttachments } from '../schema';
+import { projects, tasks, taskAttachments } from '../schema';
 import { newId } from '../auth';
 import { queueTaskDelete, queueTaskSync } from '../gcalSync';
 import { body, uid, DATE_RE, type ApiEnv } from './shared';
@@ -14,6 +14,9 @@ export const taskInput = z.object({
   title: z.string().min(1),
   notes: z.string().nullable().optional(),
   date: z.string().regex(DATE_RE).nullable().optional(),
+  projectId: z.string().min(1).nullable().optional(),
+  status: z.enum(['ready', 'in_progress']).optional(),
+  snoozedUntil: z.number().int().nonnegative().nullable().optional(),
   done: z.boolean().optional(),
   sortOrder: z.number().int().optional(),
   hiddenOn: z.string().regex(DATE_RE).nullable().optional(),
@@ -35,10 +38,15 @@ routes.get('/tasks', (c) => {
 routes.post('/tasks', async (c) => {
   const p = taskInput.safeParse(await body(c));
   if (!p.success) return c.json({ error: 'invalid_input' }, 400);
+  if (p.data.projectId && !db.select({ id: projects.id }).from(projects)
+    .where(and(eq(projects.id, p.data.projectId), eq(projects.userId, uid(c)))).get())
+    return c.json({ error: 'invalid_project' }, 400);
   const now = Date.now();
   const row = {
     id: newId(), userId: uid(c), title: p.data.title, notes: p.data.notes ?? null,
     date: p.data.date ?? null, done: p.data.done ?? false,
+    projectId: p.data.projectId ?? null, status: p.data.status ?? 'ready',
+    snoozedUntil: p.data.snoozedUntil ?? null,
     completedAt: p.data.done ? now : null, archivedAt: p.data.archivedAt ?? null,
     sortOrder: p.data.sortOrder ?? now, createdAt: now,
   };
@@ -85,6 +93,12 @@ routes.patch('/tasks/:id', async (c) => {
   const id = c.req.param('id');
   const p = taskInput.partial().safeParse(await body(c));
   if (!p.success) return c.json({ error: 'invalid_input' }, 400);
+  if (!db.select({ id: tasks.id }).from(tasks)
+    .where(and(eq(tasks.id, id), eq(tasks.userId, uid(c)))).get())
+    return c.json({ error: 'not_found' }, 404);
+  if (p.data.projectId && !db.select({ id: projects.id }).from(projects)
+    .where(and(eq(projects.id, p.data.projectId), eq(projects.userId, uid(c)))).get())
+    return c.json({ error: 'invalid_project' }, 400);
   const patch: Record<string, unknown> = { ...p.data };
   // Keep completedAt in sync when `done` is toggled.
   if (typeof p.data.done === 'boolean') patch.completedAt = p.data.done ? Date.now() : null;

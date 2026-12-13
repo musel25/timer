@@ -8,10 +8,16 @@ export function QuickAdd({
   date,
   placeholder = 'Add a task…',
   compact = false,
+  projectId,
+  projectName,
+  onDismiss,
 }: {
   date: string | null;
   placeholder?: string;
   compact?: boolean;
+  projectId?: string | null;
+  projectName?: string;
+  onDismiss?: () => void;
 }) {
   const [title, setTitle] = useState('');
   const save = useSaveTask();
@@ -20,7 +26,7 @@ export function QuickAdd({
     e.preventDefault();
     const t = title.trim();
     if (!t || save.isPending) return;
-    save.mutate({ title: t, date }, { onSuccess: () => setTitle((current) => current.trim() === t ? '' : current) });
+    save.mutate({ title: t, date, ...(projectId ? { projectId } : {}) }, { onSuccess: () => setTitle((current) => current.trim() === t ? '' : current) });
   }
 
   return (
@@ -33,12 +39,14 @@ export function QuickAdd({
 
       <input
         className="w-full min-w-0 bg-transparent text-sm outline-none placeholder:text-slate-500"
-        aria-label={date ? `Add task for ${date}` : 'Add task to Inbox'}
+        aria-label={date ? `Add task for ${date}` : `Add task to ${projectName || 'Inbox'}`}
+        autoFocus={!!onDismiss}
+        onKeyDown={(e) => { if (e.key === 'Escape') onDismiss?.(); }}
         placeholder={placeholder}
         value={title}
         onChange={(e) => setTitle(e.target.value)}
       />
-      <button type="submit" aria-label={date ? `Create task for ${date}` : 'Create inbox task'} disabled={!title.trim() || save.isPending} className="flex h-7 w-7 shrink-0 items-center justify-center rounded text-slate-400 hover:bg-ink-700 hover:text-accent disabled:opacity-30"><Plus size={16} /></button>
+      <button type="submit" aria-label={date ? `Create task for ${date}` : projectName ? `Create task in ${projectName}` : 'Create inbox task'} disabled={!title.trim() || save.isPending} className="flex h-7 w-7 shrink-0 items-center justify-center rounded text-slate-400 hover:bg-ink-700 hover:text-accent disabled:opacity-30"><Plus size={16} /></button>
       {save.isError && <span role="alert" className="text-xs text-rose-400">Could not save</span>}
     </form>
   );

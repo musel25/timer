@@ -11,6 +11,7 @@ import { Login } from './features/auth/Login';
 import { Layout } from './features/Layout';
 
 import { WeekBoard } from './features/tasks/WeekBoard';
+import { TodayInbox } from './features/tasks/TodayInbox';
 
 import { AgentsProvider } from './features/agents/AgentsContext';
 
@@ -25,6 +26,7 @@ const HabitDetail = lazy(() => import('./features/habits/HabitDetail').then((m) 
 const Progress = lazy(() => import('./features/stats/Progress').then((m) => ({ default: m.Progress })));
 const Notes = lazy(() => import('./features/notes/Notes').then((m) => ({ default: m.Notes })));
 const SettingsPage = lazy(() => import('./features/settings/Settings').then((m) => ({ default: m.SettingsPage })));
+const TaskHistory = lazy(() => import('./features/settings/TaskHistory').then((m) => ({ default: m.TaskHistory })));
 const AgentsDashboard = lazy(() => import('./features/agents/AgentsDashboard').then((m) => ({ default: m.AgentsDashboard })));
 
 function Splash() {
@@ -50,13 +52,14 @@ function AuthedApp() {
   const routes = (
     <Routes>
       <Route element={<Layout />}>
-        <Route path="/" element={<Navigate to="/week" replace />} />
-        <Route path="/desktops" element={<Navigate to="/week" replace />} />
-        <Route path="/now" element={<Navigate to="/week" replace />} />
+        <Route path="/" element={<Navigate to="/today" replace />} />
+        <Route path="/today" element={<TodayInbox />} />
+        <Route path="/desktops" element={<Navigate to="/today" replace />} />
+        <Route path="/now" element={<Navigate to="/today" replace />} />
         <Route path="/week" element={<WeekBoard />} />
         <Route path="/timer" element={<Timer />} />
-        <Route path="/focus" element={<Navigate to="/timer" replace />} />
-        <Route path="/quick" element={<Navigate to="/timer" replace />} />
+        <Route path="/focus" element={<Navigate to="/today?focus=pomodoro" replace />} />
+        <Route path="/quick" element={<Navigate to="/today?focus=countdown" replace />} />
         <Route path="/habits" element={<Dashboard />} />
         <Route path="/timers" element={<Navigate to="/timer" replace />} />
         <Route path="/timers/new" element={<TimerEditor />} />
@@ -64,9 +67,11 @@ function AuthedApp() {
         <Route path="/habits/new" element={<HabitEditor />} />
         <Route path="/habits/:id" element={<HabitDetail />} />
         <Route path="/habits/:id/edit" element={<HabitEditor />} />
-        <Route path="/stats" element={<Progress />} />
+        <Route path="/stats" element={<Navigate to="/settings/progress" replace />} />
         <Route path="/notes" element={<Notes />} />
         <Route path="/settings" element={<SettingsPage />} />
+        <Route path="/settings/progress" element={<Progress />} />
+        <Route path="/settings/history" element={<TaskHistory />} />
         {CC_DASH_ENABLED && <Route path="/agents" element={<AgentsDashboard />} />}
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>

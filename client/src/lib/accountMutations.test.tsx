@@ -6,7 +6,7 @@ import { useReorderTasks, useToggleTask } from './hooks';
 import { clearAccountState } from './accountState';
 import { initOfflineQueue } from './offlineQueue';
 import type { Task } from './types';
-const task: Task = { id: 'A-task', title: 'Private A', notes: null, date: null, done: false, completedAt: null, hiddenOn: null, archivedAt: null, sortOrder: 0, createdAt: 1 };
+const task: Task = { id: 'A-task', title: 'Private A', notes: null, date: null, done: false, completedAt: null, hiddenOn: null, archivedAt: null, projectId: null, status: 'ready', snoozedUntil: null, sortOrder: 0, createdAt: 1 };
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); localStorage.clear(); });
 for (const nextOwner of ['B', 'A']) {
 for (const operation of ['toggle', 'reorder'] as const) {

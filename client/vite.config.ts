@@ -12,7 +12,7 @@ export default defineConfig({
       manifest: {
         name: 'Planner',
         short_name: 'Planner',
-        description: 'Weekly tasks and habits.',
+        description: 'A daily inbox for tasks and habits, with a weekly planner.',
         theme_color: '#161923',
         background_color: '#161923',
         display: 'standalone',

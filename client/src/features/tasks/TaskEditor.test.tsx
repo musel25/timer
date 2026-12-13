@@ -10,9 +10,11 @@ vi.mock('../../lib/hooks', () => ({
   useTaskAttachments: () => ({ data: attachmentData.current }),
   useUploadAttachment: () => ({ mutateAsync: vi.fn() }),
   useDeleteAttachment: () => ({ mutate: vi.fn() }),
+  useProjects: () => ({ data: [{ id: 'p1', name: 'Writing', sortOrder: 1, createdAt: 0 }] }),
 }));
 const task: Task = {
   id: 'test', title: 'Review the week', notes: null, date: '2026-09-17',
+  projectId: null, status: 'ready', snoozedUntil: null,
   done: false, completedAt: null, hiddenOn: null, archivedAt: null, sortOrder: 0, createdAt: 0,
 };
 
@@ -55,6 +57,14 @@ describe('Task editor keyboard and recovery', () => {
     await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('Could not save'));
     expect(input.value).toBe('Keep this draft');
     expect(close).not.toHaveBeenCalled();
+  });
+
+  it('moves a task into a project when saved', async () => {
+    save.mockResolvedValue(task);
+    render(<TaskEditor task={task} onClose={() => {}} />);
+    fireEvent.change(screen.getByLabelText('Project'), { target: { value: 'p1' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(save).toHaveBeenCalledWith(expect.objectContaining({ projectId: 'p1' })));
   });
 });
 

@@ -41,6 +41,25 @@ it('accepts legacy backups without optional collections and fills old defaults',
   expect((await post({ habits: [{ id: 'legacy-habit', userId: 'source', name: 'Legacy', durations: [5], createdAt: 0 }] })).status).toBe(200);
   expect(sqlite.prepare('SELECT user_id, cadence FROM habits WHERE id = ?').get('legacy-habit')).toEqual({ user_id: 'a', cadence: 'daily' });
 });
+it('round-trips projects and task fields, clearing foreign project references on import', async () => {
+  const project = { id: 'backup-project', name: 'Work', sortOrder: 2 };
+  const task = { id: 'backup-task', title: 'Ship', projectId: project.id,
+    status: 'in_progress', snoozedUntil: 100, createdAt: 1 };
+  expect((await post({ projects: [project], tasks: [task] })).status).toBe(200);
+  const dump = await (await api.request('/export', { headers: { cookie: 'sid=a' } })).json() as {
+    projects: { id: string; userId: string }[];
+    tasks: { id: string; projectId: string | null; status: string; snoozedUntil: number | null }[];
+  };
+  expect(dump.projects.find((p) => p.id === project.id)?.userId).toBe('a');
+  expect(dump.tasks.find((t) => t.id === task.id)).toMatchObject(task);
+  sqlite.prepare('DELETE FROM tasks WHERE id=?').run(task.id);
+  sqlite.prepare('DELETE FROM projects WHERE id=?').run(project.id);
+  expect((await post(dump)).status).toBe(200);
+  expect(sqlite.prepare('SELECT project_id,status,snoozed_until FROM tasks WHERE id=?').get(task.id))
+    .toEqual({ project_id: project.id, status: 'in_progress', snoozed_until: 100 });
+  expect((await post({ tasks: [{ ...task, id: 'orphan-task', projectId: 'foreign-project' }] })).status).toBe(200);
+  expect(sqlite.prepare('SELECT project_id FROM tasks WHERE id=?').get('orphan-task')).toEqual({ project_id: null });
+});
 it('preserves study totals in exported and imported timer sessions', async () => {
   const row = { id: 'study-backup', type: 'simple', plannedSeconds: 600, actualSeconds: 600,
     completed: true, startedAt: 100, endedAt: 600100, focusSeconds: 600, completedSets: 1, createdAt: 100 };

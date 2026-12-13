@@ -1,9 +1,9 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
-import { eq, getTableColumns, sql, type InferInsertModel, type SQL } from 'drizzle-orm';
+import { and, eq, getTableColumns, sql, type InferInsertModel, type SQL } from 'drizzle-orm';
 import type { SQLiteTable } from 'drizzle-orm/sqlite-core';
 import { db } from '../db';
-import { habitGroups, habits, timers, sessions, tasks, notes, desktops, restDays, vacationDays, taskAttachments, userSettings } from '../schema';
+import { habitGroups, habits, timers, sessions, projects, tasks, notes, desktops, restDays, vacationDays, taskAttachments, userSettings } from '../schema';
 
 import { DEFAULT_SETTINGS } from '../seed';
 import { body, uid, type ApiEnv } from './shared';
@@ -23,6 +23,7 @@ routes.get('/export', (c) => {
     sessions: db.select().from(sessions).where(eq(sessions.userId, u)).all(),
     restDays: db.select().from(restDays).where(eq(restDays.userId, u)).all(),
     vacationDays: db.select().from(vacationDays).where(eq(vacationDays.userId, u)).all(),
+    projects: db.select().from(projects).where(eq(projects.userId, u)).all(),
     tasks: db.select().from(tasks).where(eq(tasks.userId, u)).all(),
     notes: db.select().from(notes).where(eq(notes.userId, u)).all(),
     desktops: db.select().from(desktops).where(eq(desktops.userId, u)).all(),
@@ -72,7 +73,8 @@ const groupBackup = storageInput(habitGroups);
 const habitBackup = storageInput(habits);
 const timerBackup = storageInput(timers);
 const sessionBackup = storageInput(sessions);
-const taskBackup = storageInput(tasks);
+const projectBackup = storageInput(projects);
+const taskBackup = storageInput(tasks) as z.ZodType<Omit<typeof tasks.$inferInsert, 'userId'>>;
 const noteBackup = storageInput(notes);
 const desktopBackup = storageInput(desktops);
 const attachmentBackup = storageInput(taskAttachments, ['data']).and(z.object({
@@ -83,6 +85,7 @@ const backupInput = z.object({
   settings: jsonValue.optional(),
   groups: z.array(groupBackup).default([]), habits: z.array(habitBackup).default([]),
   timers: z.array(timerBackup).default([]), sessions: z.array(sessionBackup).default([]),
+  projects: z.array(projectBackup).default([]),
   tasks: z.array(taskBackup).default([]), notes: z.array(noteBackup).default([]),
   desktops: z.array(desktopBackup).default([]), attachments: z.array(attachmentBackup).default([]),
   restDays: z.array(storageInput(restDays)).default([]), vacationDays: z.array(storageInput(vacationDays)).default([]),
@@ -106,7 +109,12 @@ routes.post('/import', async (c) => {
     for (const row of data.timers) tx.insert(timers).values({ ...row, userId: u, config: jsonColumn(row.config) }).onConflictDoNothing().run();
     for (const row of data.habits) tx.insert(habits).values({ ...row, userId: u, durations: jsonColumn(row.durations) }).onConflictDoNothing().run();
     for (const row of data.sessions) tx.insert(sessions).values({ ...row, userId: u }).onConflictDoNothing().run();
-    for (const row of data.tasks) tx.insert(tasks).values({ ...row, userId: u }).onConflictDoNothing().run();
+    for (const row of data.projects) tx.insert(projects).values({ ...row, userId: u }).onConflictDoNothing().run();
+    for (const row of data.tasks) {
+      const projectId = row.projectId && tx.select({ id: projects.id }).from(projects)
+        .where(and(eq(projects.id, row.projectId), eq(projects.userId, u))).get() ? row.projectId : null;
+      tx.insert(tasks).values({ ...row, userId: u, projectId }).onConflictDoNothing().run();
+    }
     for (const stored of data.notes) {
       const row: typeof notes.$inferInsert = { ...stored, userId: u };
       tx.insert(notes).values({ ...row, tags: jsonColumn(row.tags) }).onConflictDoNothing().run();

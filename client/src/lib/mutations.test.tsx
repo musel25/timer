@@ -5,7 +5,7 @@ import type { ReactNode } from 'react';
 import { useDeleteSession, useLogSession, useSaveTask, useSessions, useTasks } from './hooks';
 import type { Task, Session } from './types';
 
-const task: Task = { id: 'task', title: 'Before', notes: null, date: null, done: false, completedAt: null, hiddenOn: null, archivedAt: null, sortOrder: 1, createdAt: 1, attachmentCount: 2 };
+const task: Task = { id: 'task', title: 'Before', notes: null, date: null, projectId: null, status: 'ready', snoozedUntil: null, done: false, completedAt: null, hiddenOn: null, archivedAt: null, sortOrder: 1, createdAt: 1, attachmentCount: 2 };
 const session: Session = { id: 'old', habitId: 'read', timerId: null, label: null, type: 'simple', plannedSeconds: 60, actualSeconds: 60, completed: true, startedAt: 1, endedAt: 60001, note: null, createdAt: 1 };
 function setup() {
   const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, retry: false }, mutations: { retry: false } } });
@@ -99,9 +99,9 @@ it('acknowledges a habit click immediately and prevents duplicates while saving'
   const fetch = vi.fn(() => write.promise);
   vi.stubGlobal('fetch', fetch);
   render(<MemoryRouter><Dashboard /></MemoryRouter>, { wrapper });
-  fireEvent.click(screen.getByRole('button', { name: 'Log 20 minutes' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Complete Read · 20 min' }));
   await waitFor(() => expect(screen.getByRole('status').textContent).toContain('Saving'));
-  const button = screen.getByRole('button', { name: 'Log 20 minutes' }) as HTMLButtonElement;
+  const button = screen.getByRole('button', { name: 'Complete Read · 20 min' }) as HTMLButtonElement;
   expect(button.disabled).toBe(true);
   fireEvent.click(button);
   expect(fetch).toHaveBeenCalledTimes(1);
@@ -115,7 +115,8 @@ it('keeps entry text and reports a failed habit save', async () => {
   client.setQueryData(['habits'], [{ ...habit, kind: 'check' }]);
   vi.stubGlobal('fetch', vi.fn(async () => Response.json({ error: 'offline' }, { status: 503 })));
   render(<MemoryRouter><Dashboard /></MemoryRouter>, { wrapper });
-  fireEvent.click(screen.getByRole('button', { name: 'Log entry' }));
+  fireEvent.keyDown(screen.getByRole('button', { name: 'Options for Read' }), { key: 'ArrowDown' });
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Log with note' }));
   fireEvent.change(screen.getByLabelText('Note'), { target: { value: 'Keep this entry' } });
   fireEvent.click(screen.getByRole('button', { name: 'Log it' }));
   await waitFor(() => expect(screen.getAllByRole('alert').length).toBeGreaterThan(0));

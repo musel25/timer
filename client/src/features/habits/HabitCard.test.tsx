@@ -1,59 +1,59 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
-import { HabitCard } from './HabitCard';
+import { MemoryRouter } from 'react-router-dom';
+import { HabitCard, goalLogAmount } from './HabitCard';
+import { useRoutines } from './useRoutines';
+import { todayKey } from '../../lib/date';
 import type { Habit } from '../../lib/types';
 
 const habit: Habit = { id: 'read', name: 'Read', kind: 'time', durations: [10], defaultDurationMin: 10, dailyGoalMin: 20, weekendGoalMin: null, vacationGoalMin: null, emoji: null, note: null, groupId: null, sortOrder: 0, archived: false, hiddenOn: null, createdAt: 0 };
+const log = vi.fn();
+vi.mock('../../lib/hooks', () => ({
+  useHabits: () => ({ data: [habit] }), useSessions: () => ({ data: [] }),
+  useRestDays: () => ({ data: [] }), useVacationDays: () => ({ data: [{ date: todayKey() }] }),
+  useLogSession: () => ({ mutate: log, reset: vi.fn() }), useDeleteSession: () => ({ reset: vi.fn() }),
+}));
+
+function Row({ value }: { value: Habit }) {
+  const routines = useRoutines();
+  return <MemoryRouter><HabitCard habit={value} routines={routines}/>{routines.feedback}</MemoryRouter>;
+}
 
 describe('habit row logging', () => {
-  it('supports quick logging and a custom amount without losing the daily goal', () => {
-    const log = vi.fn();
-    render(<HabitCard habit={habit} minutesToday={5} onLog={log} />);
-    expect(screen.getByText('5/20m')).toBeDefined();
-    fireEvent.click(screen.getByRole('button', { name: 'Log 20 minutes' }));
-    expect(log).toHaveBeenCalledWith(habit, expect.objectContaining({ minutes: 20, note: null }));
-    fireEvent.click(screen.getByRole('button', { name: 'Custom log' }));
-    fireEvent.change(screen.getByLabelText('Minutes'), { target: { value: '25' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Log' }));
-    expect(log).toHaveBeenLastCalledWith(habit, expect.objectContaining({ minutes: 25 }));
-    expect(screen.queryByLabelText('Minutes')).toBeNull();
+  beforeEach(() => vi.clearAllMocks());
+  it('offers a custom amount without losing the goal', () => {
+    render(<Row value={{ ...habit, vacationGoalMin: 15 }}/>);
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Options for Read' }), { key: 'ArrowDown' });
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Custom log' }));
+    const minutes = screen.getByLabelText('Minutes') as HTMLInputElement;
+    expect(minutes.value).toBe('15');
+    fireEvent.change(minutes, { target: { value: '25' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Done · 15 min' }));
+    expect(minutes.value).toBe('15');
+    fireEvent.change(minutes, { target: { value: '25' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Log it' }));
+    expect(log.mock.calls[0][0]).toMatchObject({ minutes: 25, note: null });
   });
-
-  it('the custom composer offers a check at the goal or a specific amount', () => {
-    const log = vi.fn();
-    render(<HabitCard habit={habit} minutesToday={0} onLog={log} goalMin={15} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Custom log' }));
-    expect((screen.getByLabelText('Minutes') as HTMLInputElement).value).toBe('15');
-    fireEvent.click(screen.getByRole('button', { name: 'Done, log 15 minutes' }));
-    expect(log).toHaveBeenCalledWith(habit, expect.objectContaining({ minutes: 15 }));
-    expect(screen.queryByLabelText('Minutes')).toBeNull();
+  it('uses the goal for today and falls back on days off', () => {
+    expect(goalLogAmount(habit, 5)).toBe(5);
+    expect(goalLogAmount(habit, 0)).toBe(20);
+    expect(goalLogAmount({ ...habit, dailyGoalMin: null })).toBe(10);
   });
-
-  it('one-tap logs the goal that today actually asks for, not the composer default', () => {
-    const log = vi.fn();
-    // A lighter weekend/vacation goal wins over both the daily goal and defaultDurationMin.
-    render(<HabitCard habit={habit} minutesToday={0} onLog={log} goalMin={5} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Log 5 minutes' }));
-    expect(log).toHaveBeenCalledWith(habit, expect.objectContaining({ minutes: 5 }));
+  it('blocks empty and negative custom time logs', () => {
+    render(<Row value={habit}/>);
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Options for Read' }), { key: 'ArrowDown' });
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Custom log' }));
+    const submit = screen.getByRole('button', { name: 'Log it' }) as HTMLButtonElement;
+    for (const value of ['', '-3']) {
+      fireEvent.change(screen.getByLabelText('Minutes'), { target: { value } });
+      fireEvent.click(submit);
+      expect(submit.disabled).toBe(true);
+      expect(log).not.toHaveBeenCalled();
+    }
   });
-
-  it('falls back to the daily goal when today is a day off, so the button never goes dead', () => {
-    const log = vi.fn();
-    // vacationGoalMin of 0 means "takes the day off" - effectiveGoal returns 0.
-    render(<HabitCard habit={habit} minutesToday={0} onLog={log} goalMin={0} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Log 20 minutes' }));
-    expect(log).toHaveBeenCalledWith(habit, expect.objectContaining({ minutes: 20 }));
-  });
-
-  it('opens the entry form for a check habit and can undo its completion', () => {
-    const open = vi.fn();
-    const undo = vi.fn();
-    const check = { ...habit, kind: 'check' as const };
-    const { rerender } = render(<HabitCard habit={check} minutesToday={0} onOpenEntry={open} onToggle={undo} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Log entry' }));
-    expect(open).toHaveBeenCalledWith(check);
-    rerender(<HabitCard habit={check} minutesToday={0} onOpenEntry={open} onToggle={undo} markedToday />);
-    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
-    expect(undo).toHaveBeenCalledWith(check);
+  it('uses the full weekly occurrence even on a lighter vacation day', () => {
+    render(<Row value={{ ...habit, cadence: 'weekly', vacationGoalMin: 5 }}/>);
+    fireEvent.click(screen.getByText('Read'));
+    expect(log.mock.calls[0][0]).toMatchObject({ minutes: 20, cadence: 'weekly' });
   });
 });

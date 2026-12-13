@@ -3,7 +3,6 @@ import { Check, Lightbulb, X } from 'lucide-react';
 import type { EntryData, Habit } from '../../lib/types';
 import { templateFor, type Field, type Template } from './templates';
 import { cadenceLabel } from '../../lib/cadence';
-import { categoryColor, gradient, solid, tint } from '../../lib/palette';
 import { HabitIcon } from '../../lib/habitIcons';
 
 /** What a completed entry carries back: the minutes it counts for, the note
@@ -56,13 +55,15 @@ export function EntryForm({
   const [minutes, setMinutes] = useState(timed ? defaultMinutes : 0);
   const [note, setNote] = useState('');
   const [showIdeas, setShowIdeas] = useState(false);
-  const color = categoryColor(habit.id);
   const cadence = cadenceLabel(habit);
 
   const set = (id: string, v: string | number) => setValues((prev) => ({ ...prev, [id]: v }));
 
   const missing = (template?.fields ?? []).filter((f) => f.required && !String(values[f.id] ?? '').trim());
-  const canSubmit = missing.length === 0;
+  const minuteField = template?.fields.find(f => f.type === 'minutes');
+  const recorded = minuteField ? Number(values[minuteField.id]) : timed ? minutes : 0;
+  const invalidTime = (timed || !!minuteField) && (!Number.isFinite(recorded) || Math.round(recorded * 60) <= 0);
+  const canSubmit = !invalidTime && missing.length === 0;
 
   function submit() {
     if (!canSubmit) return;
@@ -70,8 +71,6 @@ export function EntryForm({
       onDone({ minutes: timed ? minutes : 0, note: note.trim() || null, entry: null });
       return;
     }
-    const minuteField = template.fields.find((f) => f.type === 'minutes');
-    const recorded = minuteField ? Number(values[minuteField.id]) || 0 : timed ? minutes : 0;
     // Drop blank answers so an entry only stores what was actually written.
     const entry: EntryData = {};
     for (const [k, v] of Object.entries(values)) {
@@ -85,9 +84,6 @@ export function EntryForm({
     <button
       type="button" onClick={() => setTo(defaultMinutes)} aria-pressed={current === defaultMinutes}
       className="chip ml-auto gap-1 px-2.5 py-1 text-xs"
-      style={current === defaultMinutes
-        ? { borderColor: solid(color.rgb), backgroundImage: gradient(color.rgb, 0.9, 0.6), color: '#fff' }
-        : { borderColor: tint(color.rgb, 0.35), color: solid(color.rgb) }}
     >
       <Check size={12} /> Done · {defaultMinutes} min
     </button>
@@ -99,7 +95,7 @@ export function EntryForm({
       return (
         <div key={f.id} className="flex items-center gap-2">
           <input
-            type="number" min={0} inputMode="numeric" value={v}
+            type="number" min={1} inputMode="numeric" value={v}
             onChange={(e) => set(f.id, Number(e.target.value))}
             aria-label={f.label} className="input w-20 py-1.5 text-center text-sm"
           />
@@ -120,9 +116,6 @@ export function EntryForm({
               <button
                 key={n} type="button" onClick={() => set(f.id, n)} aria-pressed={v === n}
                 className="chip h-8 w-8 justify-center p-0 text-xs font-medium"
-                style={v === n
-                  ? { borderColor: solid(color.rgb), backgroundImage: gradient(color.rgb, 0.9, 0.6), color: '#fff' }
-                  : { borderColor: tint(color.rgb, 0.35), color: solid(color.rgb) }}
               >
                 {n}
               </button>
@@ -140,9 +133,6 @@ export function EntryForm({
               <button
                 key={o} type="button" onClick={() => set(f.id, values[f.id] === o ? '' : o)} aria-pressed={v === o}
                 className="chip px-2.5 py-1 text-xs"
-                style={v === o
-                  ? { borderColor: solid(color.rgb), backgroundImage: gradient(color.rgb, 0.9, 0.6), color: '#fff' }
-                  : { borderColor: tint(color.rgb, 0.35), color: solid(color.rgb) }}
               >
                 {o}
               </button>
@@ -178,7 +168,7 @@ export function EntryForm({
       <div className="flex items-center gap-2">
         <span
           className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-white"
-          style={{ backgroundImage: gradient(color.rgb) }}
+          style={{ backgroundColor: 'rgb(var(--accent))' }}
         >
           <HabitIcon name={habit.emoji} size={16} />
         </span>
@@ -195,7 +185,7 @@ export function EntryForm({
 
       {template?.prompt && (
         <div className="rounded-xl border border-ink-600/60 bg-ink-900/40 p-3">
-          <div className="text-sm font-medium" style={{ color: solid(color.rgb) }}>{template.prompt.theme}</div>
+          <div className="text-sm font-medium text-accent">{template.prompt.theme}</div>
           <ul className="mt-1 space-y-0.5 text-xs text-slate-400">
             {template.prompt.questions.map((q) => <li key={q}>{q}</li>)}
           </ul>
@@ -251,10 +241,9 @@ export function EntryForm({
       <button
         onClick={submit}
         disabled={!canSubmit}
-        className="chip w-full justify-center gap-1.5 py-2 font-medium disabled:opacity-40"
-        style={{ borderColor: tint(color.rgb, 0.6), backgroundColor: tint(color.rgb, 0.18), color: solid(color.rgb) }}
+        className="btn-accent w-full"
       >
-        <Check size={14} /> {canSubmit ? 'Log it' : `${missing[0]?.label} is required`}
+        <Check size={14} /> {canSubmit ? 'Log it' : invalidTime ? 'Enter a positive duration' : `${missing[0]?.label} is required`}
       </button>
     </div>
   );

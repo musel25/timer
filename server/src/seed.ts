@@ -5,7 +5,7 @@ import { hashPassword, newId } from './auth';
 import { CADENCE_PLAN, TEMPLATE_BY_NAME } from './habitPlan';
 
 export const DEFAULT_SETTINGS = {
-  theme: 'night' as const, // default theme
+  theme: 'day' as const, // default theme
   accent: 'blue' as const, // cobalt
   sound: true,
   voice: false,

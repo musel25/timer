@@ -117,12 +117,23 @@ export function migrate(): void {
     CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
     CREATE INDEX IF NOT EXISTS idx_sessions_user_started ON sessions(user_id, started_at);
 
+    CREATE TABLE IF NOT EXISTS projects (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      name TEXT NOT NULL,
+      sort_order INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE INDEX IF NOT EXISTS idx_projects_user_sort ON projects(user_id, sort_order);
+
     CREATE TABLE IF NOT EXISTS tasks (
       id TEXT PRIMARY KEY,
       user_id TEXT NOT NULL,
       title TEXT NOT NULL,
       notes TEXT,
       date TEXT,
+      project_id TEXT,
+      status TEXT NOT NULL DEFAULT 'ready',
+      snoozed_until INTEGER,
       done INTEGER NOT NULL DEFAULT 0,
       completed_at INTEGER,
       hidden_on TEXT,
@@ -209,6 +220,9 @@ export function migrate(): void {
   // Idempotent column additions for databases created before a column existed.
   addColumnIfMissing('habits', 'hidden_on', 'TEXT');
   addColumnIfMissing('tasks', 'hidden_on', 'TEXT');
+  addColumnIfMissing('tasks', 'project_id', 'TEXT');
+  addColumnIfMissing('tasks', 'status', "TEXT NOT NULL DEFAULT 'ready'");
+  addColumnIfMissing('tasks', 'snoozed_until', 'INTEGER');
   addColumnIfMissing('tasks', 'gcal_event_id', 'TEXT');
   addColumnIfMissing('sessions', 'category', "TEXT NOT NULL DEFAULT 'habit'");
   addColumnIfMissing('sessions', 'parent_session_id', 'TEXT');

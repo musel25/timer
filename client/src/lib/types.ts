@@ -178,6 +178,9 @@ export interface Task {
   title: string;
   notes: string | null;
   date: string | null; // 'YYYY-MM-DD' local date, or null = Inbox (undated)
+  projectId: string | null;
+  status: 'ready' | 'in_progress';
+  snoozedUntil: number | null;
   done: boolean;
   completedAt: number | null;
   hiddenOn: string | null; // 'YYYY-MM-DD' the task was hidden from Today, or null
@@ -186,6 +189,12 @@ export interface Task {
   sortOrder: number;
   attachmentCount?: number;
   createdAt: number;
+}
+
+export interface Project {
+  id: string;
+  name: string;
+  sortOrder: number;
 }
 
 /** A quick free-form capture (idea, thought, habit tweak). Tags come from

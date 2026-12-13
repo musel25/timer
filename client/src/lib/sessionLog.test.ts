@@ -2,7 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { buildManualSession } from './sessionLog';
 
 describe('buildManualSession', () => {
-  const now = 1_700_000_000_000;
+  const now = new Date(2026, 8, 8, 12).getTime();
+  it('keeps an early manual entry on its chosen local date without losing minutes', () => {
+    const time = new Date(2026, 5, 1, 0, 5).getTime();
+    const session = buildManualSession('lang', 20, time, null, { periodKey: '2026-06-01' });
+    expect(session.startedAt).toBe(new Date(2026, 5, 1).getTime());
+    expect(session.endedAt).toBe(time);
+    expect(session.actualSeconds).toBe(1200);
+  });
 
   it('records planned and actual seconds equal to minutes x 60', () => {
     const s = buildManualSession('h1', 30, now);

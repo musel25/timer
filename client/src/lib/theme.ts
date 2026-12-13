@@ -2,7 +2,7 @@ import type { AccentName, ThemeName } from './types';
 
 export const ACCENTS: { name: AccentName; label: string; rgb: string }[] = [
   { name: 'teal', label: 'Teal', rgb: 'rgb(12 124 113)' },
-  { name: 'blue', label: 'Cobalt', rgb: 'rgb(69 97 204)' },
+  { name: 'blue', label: 'Cobalt', rgb: 'rgb(40 87 164)' },
   { name: 'green', label: 'Green', rgb: 'rgb(22 126 85)' },
   { name: 'violet', label: 'Violet', rgb: 'rgb(102 84 217)' },
   { name: 'rose', label: 'Rose', rgb: 'rgb(191 53 90)' },
@@ -19,7 +19,7 @@ export const THEMES: { name: ThemeName; label: string; icon: 'moon' | 'sun' }[] 
 ];
 
 /** Page-chrome color per theme (browser status bar / address bar tint). */
-const THEME_CHROME: Record<ThemeName, string> = { night: '#161923', day: '#f5f6fa' };
+const THEME_CHROME: Record<ThemeName, string> = { night: '#161923', day: '#fbfaf8' };
 
 export function applyTheme(theme: ThemeName): void {
   // Anything that isn't an explicit 'day' is treated as night (also migrates

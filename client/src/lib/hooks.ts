@@ -3,7 +3,7 @@ import { api, requestAccountGeneration } from './api';
 import { buildManualSession } from './sessionLog';
 import { periodKey } from './cadence';
 import { applyReorder } from './order';
-import type { Cadence, CalendarEvent, Desktop, EntryData, Habit, HabitGroup, Note, RestDay, Session, Settings, Task, TaskAttachment, TimerPreset, VacationDay } from './types';
+import type { Cadence, CalendarEvent, Desktop, EntryData, Habit, HabitGroup, Note, Project, RestDay, Session, Settings, Task, TaskAttachment, TimerPreset, VacationDay } from './types';
 
 export interface Me {
   user: { id: string; email: string } | null;
@@ -185,6 +185,14 @@ export function useSaveSettings() {
 }
 
 /* ---- tasks ---- */
+export const useProjects = () => useQuery({ queryKey: ['projects'], queryFn: () => api.get<Project[]>('/projects') });
+export function useSaveProject() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (name: string) => api.post<Project>('/projects', { name }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['projects'] }),
+  });
+}
 export const useTasks = () => useQuery({ queryKey: ['tasks'], queryFn: () => api.get<Task[]>('/tasks') });
 
 export function useSaveTask() {

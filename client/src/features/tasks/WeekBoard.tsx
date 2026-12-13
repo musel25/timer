@@ -1,24 +1,24 @@
-import { useRef, useState } from 'react';
-import { Archive, ArchiveRestore, Check, ChevronLeft, ChevronRight, Inbox, Repeat2 } from 'lucide-react';
+import { useLayoutEffect, useRef, useState } from 'react';
+import { Archive, ArchiveRestore, Check, ChevronLeft, ChevronRight, Inbox } from 'lucide-react';
 import { DndContext, closestCorners, useDroppable, MouseSensor, TouchSensor, useSensor, useSensors } from '@dnd-kit/core';
 import type { DragEndEvent } from '@dnd-kit/core';
 import { SortableContext, useSortable, rectSortingStrategy, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { useTasks, useSaveTask, useToggleTask, useReorderTasks, useCalendarEvents } from '../../lib/hooks';
+import { useProjects, useTasks, useSaveTask, useToggleTask, useReorderTasks, useCalendarEvents } from '../../lib/hooks';
 import { isArchived } from '../../lib/archive';
 import { columnOrder, moveWithin, numberOf } from '../../lib/order';
 import type { CalendarEvent, Task } from '../../lib/types';
 import { eventsByDay } from '../../lib/calendar';
 import { EventChip } from '../../components/EventChip';
 import { weekDays, todayKey, addDaysKey, keyToDate } from '../../lib/date';
-import { HabitPulse } from '../habits/HabitPulse';
+import { HabitGlance } from '../habits/HabitPulse';
 import { QuickAdd } from './QuickAdd';
 import { TaskEditor } from './TaskEditor';
 
 const INBOX = 'inbox';
 
-function DraggableTask({ task, index, onEdit, dragHappened, onArchive }: { task: Task; index: number | null; onEdit: (t: Task) => void; dragHappened: React.MutableRefObject<boolean>; onArchive?: (t: Task) => void }) {
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: task.id });
+function DraggableTask({ task, projectName, index, onEdit, dragHappened, onArchive }: { task: Task; projectName?: string; index: number | null; onEdit: (t: Task) => void; dragHappened: React.MutableRefObject<boolean>; onArchive?: (t: Task) => void }) {
+  const { listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: task.id });
   const toggle = useToggleTask();
   // The whole card is the drag source, checkbox and title included — the
   // sensors' activation constraints (mouse distance, touch long-press) mean a
@@ -29,7 +29,6 @@ function DraggableTask({ task, index, onEdit, dragHappened, onArchive }: { task:
     <div
       ref={setNodeRef}
       style={{ transform: CSS.Transform.toString(transform), transition }}
-      {...attributes}
       {...listeners}
       className={`task-card flex cursor-grab touch-manipulation items-start gap-1.5 rounded-lg border border-ink-600 bg-ink-800 px-2.5 py-2 text-sm shadow-sm transition active:cursor-grabbing ${
         isDragging ? 'opacity-50' : ''
@@ -51,7 +50,9 @@ function DraggableTask({ task, index, onEdit, dragHappened, onArchive }: { task:
         onClick={() => { if (!dragHappened.current) onEdit(task); }}
         className={`min-w-0 flex-1 break-words text-left leading-snug ${task.done ? 'text-slate-500 line-through' : 'text-slate-100'}`}
       >
-        {task.title}
+        <span className="week-card-title" title={task.title}>{task.title}</span>
+        {projectName && <small className="week-project" title={projectName}>{projectName}</small>}
+        {!task.done && task.date && task.date < todayKey() && <small className="week-overdue">Overdue</small>}
       </button>
       {/* Same dragHappened guard as the checkbox — a drag must not archive. */}
       {onArchive && (
@@ -102,7 +103,7 @@ function DropColumn({ id, children, layout = 'space-y-1.5' }: { id: string; chil
   );
 }
 
-function DayColumn({ dayKey, tasks, events, onEdit, dragHappened, showCompleted }: { dayKey: string; tasks: Task[]; events: CalendarEvent[]; onEdit: (t: Task) => void; dragHappened: React.MutableRefObject<boolean>; showCompleted: boolean }) {
+function DayColumn({ dayKey, tasks, names, events, onEdit, dragHappened, showCompleted }: { dayKey: string; tasks: Task[]; names: Map<string, string>; events: CalendarEvent[]; onEdit: (t: Task) => void; dragHappened: React.MutableRefObject<boolean>; showCompleted: boolean }) {
   const d = keyToDate(dayKey);
   const isToday = dayKey === todayKey();
   return (
@@ -123,13 +124,13 @@ function DayColumn({ dayKey, tasks, events, onEdit, dragHappened, showCompleted 
       <DropColumn id={dayKey} layout="day-task-list space-y-1.5">
         <SortableContext items={tasks.map((t) => t.id)} strategy={rectSortingStrategy}>
           {tasks.filter((t) => showCompleted || !t.done).map((t) => (
-            <DraggableTask key={t.id} task={t} index={numberOf(tasks, t)} onEdit={onEdit} dragHappened={dragHappened} />
+            <DraggableTask key={t.id} task={t} projectName={names.get(t.projectId ?? '')} index={numberOf(tasks, t)} onEdit={onEdit} dragHappened={dragHappened} />
           ))}
         </SortableContext>
         {tasks.length === 0 && <p className="px-1 py-1 text-xs text-slate-500">No tasks planned</p>}
         {!showCompleted && tasks.length > 0 && tasks.every((task) => task.done) && <p className="px-1 py-1 text-xs text-slate-500">All tasks complete</p>}
+        <QuickAdd date={dayKey} placeholder="Add task" compact />
       </DropColumn>
-      <div className="mt-2"><QuickAdd date={dayKey} placeholder="Add task" compact /></div>
       </div>
     </div>
   );
@@ -137,6 +138,8 @@ function DayColumn({ dayKey, tasks, events, onEdit, dragHappened, showCompleted 
 
 export function WeekBoard() {
   const { data: tasks = [], isLoading, isError } = useTasks();
+  const { data: projects = [] } = useProjects();
+  const names = new Map(projects.map(p => [p.id, p.name]));
   const save = useSaveTask();
   const reorder = useReorderTasks();
   const [anchor, setAnchor] = useState(todayKey());
@@ -144,6 +147,14 @@ export function WeekBoard() {
   const [showArchive, setShowArchive] = useState(false);
   const [showCompleted, setShowCompleted] = useState(false);
   const [mobilePanel, setMobilePanel] = useState<'week' | 'inbox'>('week');
+  const board = useRef<HTMLDivElement>(null);
+  function centerToday() {
+    const container = board.current;
+    if (!container) return;
+    const current = container.querySelector<HTMLElement>('.is-today');
+    container.scrollLeft = current ? current.offsetLeft - (container.clientWidth - current.offsetWidth) / 2 : 0;
+  }
+  useLayoutEffect(centerToday, [anchor, mobilePanel, isLoading, isError]);
   // Mouse and touch need opposite activation rules. On touch, drag is
   // long-press (tolerance is finger wobble allowed during it); on mouse it is
   // distance — but the distance has to clear the drift of an ordinary click,
@@ -223,14 +234,14 @@ export function WeekBoard() {
         </div>
         <div className="week-navigation flex items-center gap-1 rounded-lg border border-ink-600 bg-ink-800 p-1">
           <button className="btn px-2.5 py-2 hover:bg-ink-700" aria-label="Previous week" onClick={() => setAnchor(addDaysKey(anchor, -7))}><ChevronLeft size={16} /></button>
-          <button className="btn px-3 py-2 hover:bg-ink-700" onClick={() => setAnchor(todayKey())}>This week</button>
+          <button className="btn px-3 py-2 hover:bg-ink-700" onClick={() => { setMobilePanel('week'); setAnchor(todayKey()); centerToday(); }}>This week</button>
           <button className="btn px-2.5 py-2 hover:bg-ink-700" aria-label="Next week" onClick={() => setAnchor(addDaysKey(anchor, 7))}><ChevronRight size={16} /></button>
         </div>
       </header>
       {!isLoading && !isError && <div className="week-toolbar">
         <div>
           <h2 className="week-range" aria-live="polite">{dateLabel(days[0], keyToDate(days[0]).getFullYear() !== keyToDate(days[6]).getFullYear())} – {dateLabel(days[6])}</h2>
-          <p className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-400"><span>{weekTasks.length - completed} tasks left</span><span aria-hidden="true" className="summary-dot" /><span>{completed} of {weekTasks.length} completed</span></p>
+          <p className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-400"><span>{weekTasks.length - completed} {weekTasks.length - completed === 1 ? 'task' : 'tasks'} left</span><span aria-hidden="true" className="summary-dot" /><span>{completed} of {weekTasks.length} completed</span></p>
         </div>
         <label className="completed-filter flex cursor-pointer items-center gap-2 text-xs text-slate-400"><input type="checkbox" className="h-3.5 w-3.5 accent-[rgb(var(--accent))]" checked={showCompleted} onChange={(e) => setShowCompleted(e.target.checked)} />Show completed</label>
       </div>}
@@ -250,9 +261,9 @@ export function WeekBoard() {
       >
         {/* A seven-day agenda with a separate undated Inbox. */}
         <div className="planner-layout" data-mobile-panel={mobilePanel}>
-          <div className="week-days">{days.map((key) => <DayColumn key={key} dayKey={key} tasks={byDate(key)} events={evByDay.get(key) ?? []} onEdit={setEditing} dragHappened={dragHappened} showCompleted={showCompleted} />)}</div>
+          <div ref={board} className="week-days">{days.map((key) => <DayColumn key={key} dayKey={key} names={names} tasks={byDate(key)} events={evByDay.get(key) ?? []} onEdit={setEditing} dragHappened={dragHappened} showCompleted={showCompleted} />)}</div>
 
-          <aside className="planner-inbox space-y-5">
+          <aside className="planner-inbox">
           <div className="inbox-panel card flex flex-col">
             <div className="inbox-heading flex items-center justify-between gap-2">
               <h2 className="flex items-center gap-2.5 text-sm font-bold"><span className="inbox-symbol"><Inbox size={17} /></span>{inArchive ? 'Archived' : 'Inbox'}</h2>
@@ -291,6 +302,7 @@ export function WeekBoard() {
                       <DraggableTask
                         key={t.id}
                         task={t}
+                        projectName={names.get(t.projectId ?? '')}
                         index={numberOf(inbox, t)}
                         onEdit={setEditing}
                         dragHappened={dragHappened}
@@ -305,7 +317,7 @@ export function WeekBoard() {
               </>
             )}
           </div>
-          <section className="habit-glance"><div className="mb-5 flex items-center justify-between gap-2"><h2 className="flex items-center gap-2 text-sm font-bold"><Repeat2 size={16} className="text-accent" />Habits today</h2><a href="/habits" className="text-xs font-semibold text-accent hover:underline">View habits</a></div><HabitPulse /></section>
+          <HabitGlance />
           </aside>
         </div>
       </DndContext>}
