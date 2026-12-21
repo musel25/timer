@@ -189,8 +189,8 @@ export const useProjects = () => useQuery({ queryKey: ['projects'], queryFn: () 
 export function useSaveProject() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (input: string | { name: string; sortOrder?: number }) =>
-      api.post<Project>('/projects', typeof input === 'string' ? { name: input } : input),
+    mutationFn: ({ id, name }: { id?: string; name: string }) =>
+      id ? api.patch<Project>(`/projects/${id}`, { name }) : api.post<Project>('/projects', { name }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['projects'] }),
   });
 }

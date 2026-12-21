@@ -11,6 +11,7 @@ import { Login } from './features/auth/Login';
 import { Layout } from './features/Layout';
 
 import { WeekBoard } from './features/tasks/WeekBoard';
+import { Projects } from './features/tasks/Projects';
 import { TodayInbox } from './features/tasks/TodayInbox';
 
 import { AgentsProvider } from './features/agents/AgentsContext';
@@ -57,6 +58,7 @@ function AuthedApp() {
         <Route path="/desktops" element={<Navigate to="/today" replace />} />
         <Route path="/now" element={<Navigate to="/today" replace />} />
         <Route path="/week" element={<WeekBoard />} />
+        <Route path="/projects/:projectId?" element={<Projects />} />
         <Route path="/timer" element={<Timer />} />
         <Route path="/focus" element={<Navigate to="/today?focus=pomodoro" replace />} />
         <Route path="/quick" element={<Navigate to="/today?focus=countdown" replace />} />

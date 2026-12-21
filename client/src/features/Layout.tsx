@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
-import { CalendarDays, CheckCheck, Timer, StickyNote, Settings, Bot, type LucideIcon } from 'lucide-react';
+import { CalendarDays, CheckCheck, Folders, Timer, StickyNote, Settings, Bot, type LucideIcon } from 'lucide-react';
 import { isTypingTarget } from '../lib/dom';
 import { useAgentsOptional } from './agents/AgentsContext';
 import { askingCount } from './agents/sessionView';
@@ -11,6 +11,7 @@ import { RouteContent } from './RouteContent';
 const tabs: { to: string; label: string; icon: LucideIcon }[] = [
   { to: '/today', label: 'Today', icon: CheckCheck },
   { to: '/week', label: 'Week', icon: CalendarDays },
+  { to: '/projects', label: 'Projects', icon: Folders },
   { to: '/timer', label: 'Timer', icon: Timer },
   { to: '/notes', label: 'Notes', icon: StickyNote },
   { to: '/settings', label: 'Settings', icon: Settings },
