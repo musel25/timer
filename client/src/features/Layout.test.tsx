@@ -7,6 +7,7 @@ function renderApp() {
   return render(<MemoryRouter initialEntries={['/week']}><Routes><Route element={<Layout />}>
     <Route path="/today" element={<div>today page</div>} />
     <Route path="/week" element={<div>week page</div>} />
+    <Route path="/projects" element={<div>projects page</div>} />
     <Route path="/habits" element={<div>habits page</div>} />
     <Route path="/timer" element={<div>timer page</div>} />
     <Route path="/notes" element={<div>notes page</div>} />
@@ -31,6 +32,8 @@ describe('top navigation', () => {
     fireEvent.keyDown(window, { key: '1' });
     expect(screen.getByText('today page')).toBeDefined();
     fireEvent.keyDown(window, { key: '3' });
+    expect(screen.getByText('projects page')).toBeDefined();
+    fireEvent.keyDown(window, { key: '4' });
     expect(screen.getByText('timer page')).toBeDefined();
     const input = document.createElement('input');
     document.body.append(input);

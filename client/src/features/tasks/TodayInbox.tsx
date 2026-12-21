@@ -4,8 +4,8 @@ import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import { DndContext, DragOverlay, MouseSensor, TouchSensor, closestCorners, pointerWithin, useDraggable, useDroppable, useSensor, useSensors } from '@dnd-kit/core';
 import type { DragEndEvent } from '@dnd-kit/core';
 import { Link, useLocation } from 'react-router-dom';
-import { ArrowRight, Check, CheckCheck, CircleDashed, CircleDot, Clock3, CornerUpLeft, Folder, FolderPlus, Inbox, Plus, X } from 'lucide-react';
-import { useCalendarEvents, useDeleteProject, useProjects, useSaveProject, useSaveTask, useTasks, useToggleTask } from '../../lib/hooks';
+import { ArrowRight, Check, CheckCheck, CircleDashed, CircleDot, Clock3, CornerUpLeft, Folder, Inbox, Plus, X } from 'lucide-react';
+import { useCalendarEvents, useProjects, useSaveTask, useTasks, useToggleTask } from '../../lib/hooks';
 import { eventsByDay } from '../../lib/calendar';
 import { EventChip } from '../../components/EventChip';
 import type { Project, Task } from '../../lib/types';
@@ -71,19 +71,17 @@ function InboxTask({ task, onOpen, onSettle, onStart, onSnooze, busy, projectNam
   </div>;
 }
 
-function ProjectGroup({ project, rows, renderRow, today, onDelete, busy, newProject = false }: {
-  project: Project; rows: Task[]; renderRow: (task: Task) => React.ReactNode; today: string; onDelete: () => void; busy: boolean; newProject?: boolean;
+function ProjectGroup({ project, rows, renderRow, today }: {
+  project: Project; rows: Task[]; renderRow: (task: Task) => React.ReactNode; today: string;
 }) {
-  const [adding, setAdding] = useState(newProject);
+  const [adding, setAdding] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   return <DroppableGroup id={todayProjectDrop(project.id)}>
     <div className="today-group-heading">
-      <Folder size={17}/><h2 title={project.name}>{project.name}</h2><span>{rows.length}</span>
+      <Folder size={17}/><h2 title={project.name}><Link to={`/projects/${encodeURIComponent(project.id)}`}>{project.name}</Link></h2><span>{rows.length}</span>
       <div className="today-group-actions">
         <button type="button" aria-label={`Add task to ${project.name}`} title={`Add task to ${project.name}`}
           ref={trigger} aria-expanded={adding} onClick={() => setAdding(!adding)}><Plus size={17}/></button>
-        <button type="button" className="today-group-delete" aria-label={`Delete project ${project.name}`} title={`Delete project ${project.name}`}
-          disabled={busy} onClick={onDelete}><X size={16}/></button>
       </div>
     </div>
     {rows.map(renderRow)}
@@ -110,9 +108,7 @@ function QuickRoutines({ routines }: { routines: Routines }) {
   </div>;
 }
 
-type UndoItem =
-  | { kind: 'task'; task: Task; action: 'settled' | 'snoozed' }
-  | { kind: 'project'; project: Project; taskIds: string[] };
+type UndoItem = { task: Task; action: 'settled' | 'snoozed' };
 
 export function TodayInbox() {
   const taskQuery = useTasks();
@@ -122,12 +118,7 @@ export function TodayInbox() {
   const routines = useRoutines();
   const save = useSaveTask();
   const toggle = useToggleTask();
-  const projectSave = useSaveProject();
-  const projectDelete = useDeleteProject();
   const [editing, setEditing] = useState<Task | null>(null);
-  const [newProject, setNewProject] = useState('');
-  const [createdProject, setCreatedProject] = useState<string>();
-  const [addingProject, setAddingProject] = useState(false);
   const [feedback, setFeedback] = useState<UndoItem[]>([]);
   const [activeTaskId, setActiveTaskId] = useState<string | null>(null);
   const dragHappened = useRef(false);
@@ -163,31 +154,19 @@ export function TodayInbox() {
   const inProgress = rows.filter((task) => task.status === 'in_progress');
   const targets = routines.due.filter(h => !routines.optional(h));
   const completed = targets.filter(routines.done).length;
-  const busy = save.isPending || toggle.isPending || projectSave.isPending || projectDelete.isPending;
+  const busy = save.isPending || toggle.isPending;
   const last = feedback.at(-1);
   useEffect(() => {
-    if (!last || busy || save.isError || toggle.isError || projectSave.isError || projectDelete.isError) return;
+    if (!last || busy || save.isError || toggle.isError) return;
     const timer = window.setTimeout(() => setFeedback([]), 10000);
     return () => window.clearTimeout(timer);
-  }, [last, busy, save.isError, toggle.isError, projectSave.isError, projectDelete.isError]);
+  }, [last, busy, save.isError, toggle.isError]);
   function remember(item: UndoItem) {
-    setFeedback(prev => [
-      ...prev.filter(f => (item.kind === 'task' ? f.kind !== 'task' || f.task.id !== item.task.id : f.kind !== 'project' || f.project.id !== item.project.id)),
-      item,
-    ]);
+    setFeedback(prev => [...prev.filter(f => f.task.id !== item.task.id), item]);
   }
   function undo() {
     if (!last || busy) return;
     const onSuccess = () => setFeedback(prev => prev.filter(f => f !== last));
-    if (last.kind === 'project') {
-      projectSave.mutate({ name: last.project.name, sortOrder: last.project.sortOrder }, {
-        onSuccess: (restored) => {
-          for (const id of last.taskIds) save.mutate({ id, projectId: restored.id });
-          onSuccess();
-        },
-      });
-      return;
-    }
     if (last.action === 'settled') toggle.mutate({ id: last.task.id, done: false }, { onSuccess });
     else save.mutate({ id: last.task.id, snoozedUntil: last.task.snoozedUntil ?? null }, { onSuccess });
   }
@@ -217,31 +196,19 @@ export function TodayInbox() {
     if (patch) save.mutate({ id: dragged.id, ...patch });
   }
 
-  const taskRow = (task: Task) => <InboxTask key={task.id} task={task} busy={save.isPending || toggle.isPending}
+  const taskRow = (task: Task) => <InboxTask key={task.id} task={task} busy={busy}
     dragHappened={dragHappened}
     projectName={task.status === 'in_progress' ? groups.find((project) => project.id === task.projectId)?.name : undefined}
     onOpen={() => setEditing(task)}
-    onSettle={() => toggle.mutate({ id: task.id, done: true }, { onSuccess: () => remember({ kind: 'task', task, action: 'settled' }) })}
+    onSettle={() => toggle.mutate({ id: task.id, done: true }, { onSuccess: () => remember({ task, action: 'settled' }) })}
     onStart={() => save.mutate({ id: task.id, status: task.status === 'in_progress' ? 'ready' : 'in_progress' })}
-    onSnooze={(snoozedUntil) => save.mutate({ id: task.id, snoozedUntil }, { onSuccess: () => remember({ kind: 'task', task, action: 'snoozed' }) })} />;
+    onSnooze={(snoozedUntil) => save.mutate({ id: task.id, snoozedUntil }, { onSuccess: () => remember({ task, action: 'snoozed' }) })} />;
 
   return <div className="today-workspace">
     <header className="today-heading">
       <div><h1 className="page-title">Today</h1><p>{new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}{taskAvailability === 'ready' && rows.length > 0 && <span>{rows.length} {rows.length === 1 ? 'task' : 'tasks'} open</span>}</p></div>
-      <div className="today-heading-actions"><button className="today-add-project" onClick={() => setAddingProject(true)}><FolderPlus size={16} /> Add project</button></div>
+      <div className="today-heading-actions"><Link className="today-add-project" to="/projects">Manage projects <ArrowRight size={16} /></Link></div>
     </header>
-    {addingProject && <form className="today-project-form" onSubmit={(event) => {
-      event.preventDefault();
-      const name = newProject.trim();
-      if (!name || projectSave.isPending) return;
-      projectSave.mutate(name, { onSuccess: project => {
-        setNewProject(''); setAddingProject(false); setPanel('Tasks'); setCreatedProject(project.id);
-      } });
-    }}>
-      <label htmlFor="new-project">Project name</label><input id="new-project" autoFocus value={newProject} onChange={(event) => setNewProject(event.target.value)} placeholder="New project" />
-      <button type="submit" disabled={!newProject.trim() || projectSave.isPending}>Create project</button><button type="button" onClick={() => setAddingProject(false)}>Cancel</button>
-      {projectSave.isError && <p role="alert">Could not create project. Try again.</p>}
-    </form>}
     <div className="today-switch" role="group" aria-label="Today view">
       {['Tasks', 'Routines', 'Focus'].map(name => <button key={name} type="button" aria-pressed={name === panel} onClick={() => setPanel(name)}>
         {name}{name === 'Routines' && targets.length > 0 && <span> {completed}/{targets.length}</span>}
@@ -253,7 +220,7 @@ export function TodayInbox() {
         <div className="today-list">
           {(taskAvailability === 'loading' || taskAvailability === 'offline') && <p role="status" className="today-feedback">{taskAvailability === 'offline' ? 'Reconnect to load your tasks.' : 'Loading your tasks…'}</p>}
           {taskAvailability === 'error' && <p role="alert" className="today-feedback">Tasks could not be loaded. Refresh to try again.</p>}
-          {(save.isError || toggle.isError || projectDelete.isError) && <p role="alert" className="today-feedback">That change could not be saved. Try again.</p>}
+          {(save.isError || toggle.isError) && <p role="alert" className="today-feedback">That change could not be saved. Try again.</p>}
           {taskAvailability === 'ready' && <DndContext
             sensors={sensors}
             collisionDetection={(args) => args.pointerCoordinates ? pointerWithin(args) : closestCorners(args)}
@@ -262,15 +229,11 @@ export function TodayInbox() {
             onDragEnd={onDragEnd}
           >
             {rows.length === 0 && <ClearInbox finishedWork={finishedWork} deferredWork={deferredWork} />}
-            {groups.map(project =>
-              <ProjectGroup key={project.id} project={project} today={today} newProject={project.id === createdProject} rows={byProject.get(project.id)!} renderRow={taskRow} busy={busy}
-                onDelete={() => {
-                  const taskIds = tasks.filter(t => t.projectId === project.id).map(t => t.id);
-                  projectDelete.mutate(project.id, { onSuccess: () => {
-                    if (createdProject === project.id) setCreatedProject(undefined);
-                    remember({ kind: 'project', project, taskIds });
-                  } });
-                }}/>)}
+            {groups.map(project => {
+              const ready = byProject.get(project.id)!;
+              if (!ready.length && !activeTask) return null;
+              return <ProjectGroup key={project.id} project={project} today={today} rows={ready} renderRow={taskRow} />;
+            })}
             <DroppableGroup id={TODAY_QUICK_DROP} ariaLabelledBy="today-quick-tasks">
               <div className="today-group-heading">
                 <Inbox size={17} aria-hidden="true" />
@@ -293,7 +256,7 @@ export function TodayInbox() {
                   </button>
                   <button className="today-action" type="button" disabled={busy} aria-label={`Bring ${task.title} back now`}
                     onClick={() => save.mutate({ id: task.id, snoozedUntil: null }, {
-                      onSuccess: () => setFeedback(prev => prev.filter(f => f.kind !== 'task' || f.task.id !== task.id)),
+                      onSuccess: () => setFeedback(prev => prev.filter(f => f.task.id !== task.id)),
                     })}>Bring back now</button>
                 </div>)}
               </div>
@@ -303,7 +266,7 @@ export function TodayInbox() {
             </DragOverlay>
           </DndContext>}
           {last && <div className="today-undo" role="status">
-            <span>{last.kind === 'project' ? `Deleted project “${last.project.name}”` : `${last.action === 'settled' ? 'Settled' : 'Snoozed'} “${last.task.title}”`}</span>
+            <span>{`${last.action === 'settled' ? 'Settled' : 'Snoozed'} “${last.task.title}”`}</span>
             <button type="button" disabled={busy} onClick={undo}>Undo</button>
             <button type="button" aria-label="Dismiss" onClick={() => setFeedback([])}><X size={15}/></button>
           </div>}
