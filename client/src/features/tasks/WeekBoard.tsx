@@ -141,18 +141,34 @@ export function WeekBoard() {
   const names = new Map(projects.map(p => [p.id, p.name]));
   const save = useSaveTask();
   const reorder = useReorderTasks();
-  const [anchor, setAnchor] = useState(todayKey());
+  const [anchor, setAnchor] = useState(() => weekDays(todayKey(), 1)[0]);
+  const [start, setStart] = useState(7);
   const [editing, setEditing] = useState<Task | null>(null);
   const [showArchive, setShowArchive] = useState(false);
   const [showCompleted, setShowCompleted] = useState(false);
   const board = useRef<HTMLDivElement>(null);
-  function centerToday() {
+  const pan = useRef<{ id: number; x: number; left: number } | null>(null);
+  function positionWeek() {
     const container = board.current;
     if (!container) return;
-    const current = container.querySelector<HTMLElement>('.is-today');
-    container.scrollLeft = current ? current.offsetLeft - (container.clientWidth - current.offsetWidth) / 2 : 0;
+    const first = container.children[7] as HTMLElement;
+    const current = anchor === weekDays(todayKey(), 1)[0] && container.querySelector<HTMLElement>('.is-today');
+    const width = first.getBoundingClientRect().width;
+    const visible = width ? Math.round(container.clientWidth / width) : 7;
+    const index = current && visible < 7 ? Math.max(7, Math.round(current.offsetLeft / width) - Math.floor((visible - 1) / 2)) : 7;
+    container.scrollLeft = index * width;
+    setStart(index);
   }
-  useLayoutEffect(centerToday, [anchor, isLoading, isError]);
+  useLayoutEffect(positionWeek, [anchor, isLoading, isError]);
+  function navigate(date: string) {
+    if (date === anchor) positionWeek();
+    else setAnchor(date);
+  }
+  function endPan(event: React.PointerEvent<HTMLDivElement>) {
+    if (pan.current?.id !== event.pointerId) return;
+    pan.current = null;
+    event.currentTarget.classList.remove('is-panning');
+  }
   // Mouse and touch need opposite activation rules. On touch, drag is
   // long-press (tolerance is finger wobble allowed during it); on mouse it is
   // distance — but the distance has to clear the drift of an ordinary click,
@@ -169,9 +185,9 @@ export function WeekBoard() {
   // that follows pointer-up doesn't toggle/edit the dragged task.
   const dragHappened = useRef(false);
 
-  // Keep the planner Monday-first across every responsive layout.
-  const days = weekDays(anchor, 1);
-  const { data: events = [] } = useCalendarEvents(days[0], days[6]);
+  const canvas = Array.from({ length: 21 }, (_, index) => addDaysKey(anchor, index - 7));
+  const days = canvas.slice(start, start + 7);
+  const { data: events = [] } = useCalendarEvents(canvas[0], canvas[20]);
   const evByDay = eventsByDay(events);
   // Archived tasks leave the board entirely — Unscheduled and day columns alike —
   // until you open the archive. Newest-archived first once you do.
@@ -192,7 +208,7 @@ export function WeekBoard() {
   const dateLabel = (key: string, year = true) => keyToDate(key).toLocaleDateString(undefined, { month: 'short', day: 'numeric', ...(year ? { year: 'numeric' as const } : {}) });
 
   // Every column the board can drop onto, keyed the same way the droppables are.
-  const columns = new Map<string, Task[]>([[UNSCHEDULED, unscheduled], ...days.map((k) => [k, byDate(k)] as const)]);
+  const columns = new Map<string, Task[]>([[UNSCHEDULED, unscheduled], ...canvas.map((k) => [k, byDate(k)] as const)]);
   const columnOfTask = new Map<string, string>();
   for (const [col, list] of columns) for (const t of list) columnOfTask.set(t.id, col);
 
@@ -231,9 +247,9 @@ export function WeekBoard() {
           <h1 className="page-title">Week</h1>
         </div>
         <div className="week-navigation flex items-center gap-1 rounded-lg border border-ink-600 bg-ink-800 p-1">
-          <button className="btn px-2.5 py-2 hover:bg-ink-700" aria-label="Previous week" onClick={() => setAnchor(addDaysKey(anchor, -7))}><ChevronLeft size={16} /></button>
-          <button className="btn px-3 py-2 hover:bg-ink-700" onClick={() => { setAnchor(todayKey()); centerToday(); }}>This week</button>
-          <button className="btn px-2.5 py-2 hover:bg-ink-700" aria-label="Next week" onClick={() => setAnchor(addDaysKey(anchor, 7))}><ChevronRight size={16} /></button>
+          <button className="btn px-2.5 py-2 hover:bg-ink-700" aria-label="Previous week" onClick={() => navigate(addDaysKey(days[0], -7))}><ChevronLeft size={16} /></button>
+          <button className="btn px-3 py-2 hover:bg-ink-700" onClick={() => navigate(weekDays(todayKey(), 1)[0])}>This week</button>
+          <button className="btn px-2.5 py-2 hover:bg-ink-700" aria-label="Next week" onClick={() => navigate(addDaysKey(days[0], 7))}><ChevronRight size={16} /></button>
         </div>
       </header>
       {!isLoading && !isError && <div className="week-toolbar">
@@ -255,7 +271,28 @@ export function WeekBoard() {
         onDragEnd={onDragEnd}
       >
         <div className="planner-layout">
-          <div ref={board} className="week-days" role="region" aria-label="Week schedule">{days.map((key) => <DayColumn key={key} dayKey={key} names={names} tasks={byDate(key)} events={evByDay.get(key) ?? []} onEdit={setEditing} dragHappened={dragHappened} showCompleted={showCompleted} />)}</div>
+          <div ref={board} className="week-days" role="region" aria-label="Week schedule" tabIndex={0}
+            onScroll={({ currentTarget }) => {
+              const width = currentTarget.children[0].getBoundingClientRect().width;
+              if (width) setStart(Math.max(0, Math.min(14, Math.round(currentTarget.scrollLeft / width))));
+            }}
+            onPointerDown={(event) => {
+              if (event.pointerType !== 'mouse' || event.button !== 0 || dragHappened.current) return;
+              if ((event.target as Element).closest('.task-card, .calendar-event, form, button, a, input')) return;
+              const container = event.currentTarget;
+              container.setPointerCapture?.(event.pointerId);
+              pan.current = { id: event.pointerId, x: event.clientX, left: container.scrollLeft };
+            }}
+            onPointerMove={(event) => {
+              const origin = pan.current;
+              if (!origin || origin.id !== event.pointerId) return;
+              event.currentTarget.classList.add('is-panning');
+              event.currentTarget.scrollLeft = origin.left + origin.x - event.clientX;
+            }}
+            onPointerUp={endPan} onPointerCancel={endPan} onLostPointerCapture={endPan}
+          >
+            {canvas.map((key) => <DayColumn key={key} dayKey={key} names={names} tasks={columns.get(key)!} events={evByDay.get(key) ?? []} onEdit={setEditing} dragHappened={dragHappened} showCompleted={showCompleted} />)}
+          </div>
 
           <section className="unscheduled-panel card flex flex-col" aria-labelledby="week-unscheduled">
             <div className="unscheduled-heading flex items-center justify-between gap-2">

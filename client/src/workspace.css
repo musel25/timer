@@ -190,7 +190,10 @@
 .summary-dot { height: 3px; width: 3px; border-radius: 50%; background: var(--muted); }
 .completed-filter { white-space: nowrap; }
 .planner-layout { display: grid; grid-template-columns: minmax(0,1fr); gap: 24px; align-items: start; }
-.week-days { position: relative; display: grid; grid-template-columns: repeat(7,minmax(166px,1fr)); overflow-x: auto; overscroll-behavior-x: contain; }
+.week-days { position: relative; display: grid; grid-auto-flow: column; grid-auto-columns: max(166px, calc(100% / 7)); overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; cursor: grab; user-select: none; scrollbar-width: thin; }
+.week-days.is-panning, .week-days:has(.task-card.opacity-50) { scroll-snap-type: none; cursor: grabbing; }
+.week-days input { user-select: text; cursor: text; }
+.week-day { scroll-snap-align: start; }
 .week-day { display: flex; flex-direction: column; min-width: 0; padding: 0 9px 10px; border-right: var(--line); }
 .week-day:last-child { border-right: none; }
 .week-day.is-today { background: var(--tint); box-shadow: inset 0 3px var(--link); }
@@ -222,7 +225,7 @@
 .unscheduled-panel .quick-add { border: var(--line); }
 .today-switch, .quick-routines, .short-status { display: none; }
 @media (min-width: 1400px) {
-  .week-days { grid-template-columns: repeat(7,minmax(0,1fr)); }
+  .week-days { grid-auto-columns: calc(100% / 7); }
   .week-day { padding-inline: clamp(8px, .6vw, 17px); }
 }
 @media (min-width: 1400px) and (max-width: 1580px) {
@@ -251,8 +254,7 @@
   [data-panel='Focus'] .today-work { display: none; }
   .today-heading, .workspace-heading { margin-bottom: 16px; }
   .today-undo { bottom: calc(94px + env(safe-area-inset-bottom)); left: 16px; }
-  .week-days { grid-template-columns: repeat(7,minmax(210px, 42%)); scroll-snap-type: x proximity; }
-  .week-day { scroll-snap-align: center; }
+  .week-days { grid-auto-columns: max(210px, 42%); }
 }
 @media (max-width: 700px) {
   .today-heading p, .today-add-project, .workspace-heading .btn-accent { font-size: 13px; }
