@@ -34,7 +34,7 @@ class TouchEventPolyfill extends UIEvent {
 (window as any).PointerEvent = PointerEventPolyfill;
 (window as any).TouchEvent = TouchEventPolyfill;
 import { WeekBoard } from './WeekBoard';
-import { addDaysKey, todayKey } from '../../lib/date';
+import { addDaysKey, todayKey, weekDays } from '../../lib/date';
 import type { Task } from '../../lib/types';
 
 const { toggleMutate, saveMutate, taskState } = vi.hoisted(() => ({
@@ -153,12 +153,34 @@ describe('WeekBoard mouse clicks', () => {
 });
 
 describe('WeekBoard planning controls', () => {
+  it('pans from blank space across Sunday without stealing card drags', () => {
+    const sunday = weekDays(todayKey(), 1)[6];
+    const monday = addDaysKey(sunday, 1);
+    tasks.push({ ...tasks[0], id: 'next', date: monday, title: 'Monday meeting' });
+    try {
+      render(<WeekBoard />);
+      const board = screen.getByRole('region', { name: 'Week schedule' });
+      const header = board.querySelector('.day-date')!;
+      const drag = (target: Element) => {
+        fireEvent.pointerDown(target, { pointerType: 'mouse', clientX: 300 });
+        fireEvent.pointerMove(board, { clientX: 100 });
+        fireEvent.pointerUp(board);
+      };
+      board.scrollLeft = 1400;
+      drag(screen.getByText('Buy milk'));
+      expect(board.scrollLeft).toBe(1400);
+      drag(header);
+      expect(board.scrollLeft).toBe(1600);
+      expect(screen.getByText('Monday meeting').closest('.week-day')?.previousElementSibling)
+        .toBe(screen.getByLabelText(`Create task for ${sunday}`).closest('.week-day'));
+    } finally { tasks.splice(1); }
+  });
   it('flags only unfinished overdue work, including in a past week', () => {
     tasks.push({ ...tasks[0], id: 'past', date: addDaysKey(todayKey(), -7) },
       { ...tasks[0], id: 'past-done', date: addDaysKey(todayKey(), -7), done: true });
     try {
       render(<WeekBoard />);
-      expect(screen.queryByText('Overdue')).toBeNull();
+      expect(screen.getByText('Overdue').closest('.week-day')).toBe(screen.getByLabelText(`Create task for ${tasks[1].date}`).closest('.week-day'));
       fireEvent.click(screen.getByRole('button', { name: 'Previous week' }));
       fireEvent.click(screen.getByRole('checkbox', { name: 'Show completed' }));
       expect(screen.getAllByText('Overdue')).toHaveLength(1);
@@ -175,12 +197,12 @@ describe('WeekBoard planning controls', () => {
     expect(screen.getByText('1 task left')).toBeDefined();
     expect(screen.getByText('Groceries')).toBeDefined();
     fireEvent.click(screen.getByRole('button', { name: 'Next week' }));
-    expect(screen.queryByText('Buy milk')).toBeNull();
+    expect(screen.getByText('Buy milk')).toBeDefined();
     expect(screen.getByText('0 tasks left')).toBeDefined();
     fireEvent.click(screen.getByRole('button', { name: 'This week' }));
     expect(screen.getByText('Buy milk')).toBeDefined();
     fireEvent.click(screen.getByRole('button', { name: 'Previous week' }));
-    expect(screen.queryByText('Buy milk')).toBeNull();
+    expect(screen.getByText('0 tasks left')).toBeDefined();
   });
 
   it('starts with open tasks and can reveal completed cards without changing totals', () => {
