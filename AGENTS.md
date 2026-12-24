@@ -8,6 +8,8 @@ The container binds to 127.0.0.1:8002 behind nginx and certbot.
 This file is the main source of project instructions. Keep README.md and
 DEPLOY.md consistent with it. CLAUDE.md imports this file.
 
+Read [features](README.md#features) for product behavior and [local development](README.md#local-development) for setup. Review [release checks](DEPLOY.md) before deployment.
+
 ## Change workflow
 
 1. Use a topic branch. Preserve unrelated user changes. Read the affected
@@ -18,8 +20,10 @@ DEPLOY.md consistent with it. CLAUDE.md imports this file.
    failure cases, and the production build. Do not disable checks to pass.
 5. Push each commit. Use `git push -u origin <branch>` for a new branch.
 6. Deploy each pushed change with `./deploy.sh` from a clean checkout.
-7. Create a reviewable pull request. Follow the current session authorization
-   for merging and deployment. Do not rewrite shared history or force-push.
+7. Create a reviewable pull request. The owner gives standing approval to deploy
+   the verified branch with `./deploy.sh` and merge after deployment verification
+   and required checks. Honor any narrower request. Do not rewrite shared history
+   or force-push.
 8. Report the deployed revision and the check results.
 
 Historical plans record past scope. They do not authorize a new merge,
