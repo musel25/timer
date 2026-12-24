@@ -115,6 +115,14 @@ export const projects = sqliteTable('projects', {
   id: text('id').primaryKey(),
   userId: text('user_id').notNull(),
   name: text('name').notNull(),
+  /** Free text at the top of the project: goal, links, current state. */
+  brief: text('brief'),
+  status: text('status').notNull().default('active').$type<'active' | 'on_hold' | 'done'>(),
+  /** Palette name from the client's CATEGORY_COLORS; NULL = neutral. */
+  color: text('color'),
+  emoji: text('emoji'),
+  /** Ordered. A task whose section_id is not listed here has no section. */
+  sections: text('sections', { mode: 'json' }).notNull().$type<{ id: string; name: string }[]>().default([]),
   sortOrder: integer('sort_order').notNull().default(0),
 });
 
@@ -126,6 +134,8 @@ export const tasks = sqliteTable('tasks', {
   // local calendar date 'YYYY-MM-DD', or NULL for undated (Inbox)
   date: text('date'),
   projectId: text('project_id'),
+  /** Section within the project; cleared when the task changes project. */
+  sectionId: text('section_id'),
   status: text('status').notNull().default('ready').$type<'ready' | 'in_progress'>(),
   snoozedUntil: integer('snoozed_until'),
   done: integer('done', { mode: 'boolean' }).notNull().default(false),
@@ -176,6 +186,7 @@ export const notes = sqliteTable('notes', {
   text: text('text').notNull(),
   tags: text('tags', { mode: 'json' }).notNull().$type<string[]>().default([]),
   pinned: integer('pinned', { mode: 'boolean' }).notNull().default(false),
+  projectId: text('project_id'),
   /** When the note was moved out of the inbox; null while it's still in it. */
   archivedAt: integer('archived_at'),
   createdAt: integer('created_at').notNull(),

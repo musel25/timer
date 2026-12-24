@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { apiGetUrl } from '../../lib/api';
 import { X } from 'lucide-react';
-import type { Task } from '../../lib/types';
+import type { Project, Task } from '../../lib/types';
 import { useSaveTask, useDeleteTask, useTaskAttachments, useUploadAttachment, useDeleteAttachment, useProjects } from '../../lib/hooks';
+import { projectSections, projectStatus } from './projectModel';
 import { resizeImageToDataUrl } from '../../lib/imageResize';
 
 export function TaskEditor({ task, onClose }: { task: Task; onClose: () => void }) {
@@ -10,6 +11,7 @@ export function TaskEditor({ task, onClose }: { task: Task; onClose: () => void 
   const [notes, setNotes] = useState(task.notes ?? '');
   const [date, setDate] = useState(task.date ?? '');
   const [projectId, setProjectId] = useState(task.projectId ?? '');
+  const [sectionId, setSectionId] = useState(task.sectionId ?? '');
   const [pasteError, setPasteError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const formRef = useRef<HTMLFormElement>(null);
@@ -18,6 +20,10 @@ export function TaskEditor({ task, onClose }: { task: Task; onClose: () => void 
   closeRef.current = onClose;
   const save = useSaveTask();
   const { data: projects = [] } = useProjects();
+  const sections = projectSections(projects.find((project) => project.id === projectId));
+  const activeProjects = projects.filter((project) => projectStatus(project) === 'active');
+  const inactiveProjects = projects.filter((project) => projectStatus(project) !== 'active');
+  const projectOption = (project: Project) => <option key={project.id} value={project.id}>{project.emoji ? `${project.emoji} ` : ''}{project.name}</option>;
   const del = useDeleteTask();
 
   useEffect(() => {
@@ -56,7 +62,8 @@ export function TaskEditor({ task, onClose }: { task: Task; onClose: () => void 
     if (!title.trim() || save.isPending) return;
     setActionError(null);
     try {
-      await save.mutateAsync({ id: task.id, title: title.trim(), notes: notes.trim() || null, date: date || null, projectId: projectId || null });
+      await save.mutateAsync({ id: task.id, title: title.trim(), notes: notes.trim() || null, date: date || null, projectId: projectId || null,
+        ...(sectionId !== (task.sectionId ?? '') ? { sectionId: sectionId || null } : {}) });
       onClose();
     } catch {
       setActionError('Could not save your task. Your changes are still here; please try again.');
@@ -141,7 +148,12 @@ export function TaskEditor({ task, onClose }: { task: Task; onClose: () => void 
           <input type="date" className="input" value={date} onChange={(e) => setDate(e.target.value)} />
         </label>
         {date ? <button type="button" className="text-sm text-accent hover:underline" onClick={() => setDate('')}>Move to Unscheduled</button> : <p className="text-sm text-slate-400">Unscheduled. Choose a date to add it to Today or Week.</p>}
-        <label className="block space-y-1.5"><span className="label">Project</span><select className="input" value={projectId} onChange={(event) => setProjectId(event.target.value)}><option value="">No project</option>{projects.map((project) => <option key={project.id} value={project.id}>{project.name}</option>)}</select></label>
+        <label className="block space-y-1.5"><span className="label">Project</span><select className="input" value={projectId} onChange={(event) => { setProjectId(event.target.value); setSectionId(''); }}><option value="">No project</option>{activeProjects.map(projectOption)}
+          {inactiveProjects.length > 0 && <optgroup label="On hold and done">{inactiveProjects.map(projectOption)}</optgroup>}</select></label>
+        {sections.length > 0 && <label className="block space-y-1.5"><span className="label">Section</span>
+          <select className="input" value={sections.some((section) => section.id === sectionId) ? sectionId : ''} onChange={(event) => setSectionId(event.target.value)}>
+            <option value="">No section</option>{sections.map((section) => <option key={section.id} value={section.id}>{section.name}</option>)}
+          </select></label>}
         {actionError && <p role="alert" className="text-sm text-rose-400">{actionError}</p>}
         <div className="flex items-center justify-between pt-1">
           <button type="button" disabled={del.isPending || save.isPending} className="btn-outline text-rose-500" onClick={async () => { try { await del.mutateAsync(task.id); onClose(); } catch { setActionError('Could not delete this task. Please try again.'); } }}>Delete</button>

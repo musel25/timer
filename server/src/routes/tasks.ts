@@ -15,6 +15,7 @@ export const taskInput = z.object({
   notes: z.string().nullable().optional(),
   date: z.string().regex(DATE_RE).nullable().optional(),
   projectId: z.string().min(1).nullable().optional(),
+  sectionId: z.string().min(1).nullable().optional(),
   status: z.enum(['ready', 'in_progress']).optional(),
   snoozedUntil: z.number().int().nonnegative().nullable().optional(),
   done: z.boolean().optional(),
@@ -45,7 +46,7 @@ routes.post('/tasks', async (c) => {
   const row = {
     id: newId(), userId: uid(c), title: p.data.title, notes: p.data.notes ?? null,
     date: p.data.date ?? null, done: p.data.done ?? false,
-    projectId: p.data.projectId ?? null, status: p.data.status ?? 'ready',
+    projectId: p.data.projectId ?? null, sectionId: p.data.sectionId ?? null, status: p.data.status ?? 'ready',
     snoozedUntil: p.data.snoozedUntil ?? null,
     completedAt: p.data.done ? now : null, archivedAt: p.data.archivedAt ?? null,
     sortOrder: p.data.sortOrder ?? now, createdAt: now,
@@ -93,13 +94,16 @@ routes.patch('/tasks/:id', async (c) => {
   const id = c.req.param('id');
   const p = taskInput.partial().safeParse(await body(c));
   if (!p.success) return c.json({ error: 'invalid_input' }, 400);
-  if (!db.select({ id: tasks.id }).from(tasks)
-    .where(and(eq(tasks.id, id), eq(tasks.userId, uid(c)))).get())
+  const current = db.select({ projectId: tasks.projectId }).from(tasks)
+    .where(and(eq(tasks.id, id), eq(tasks.userId, uid(c)))).get();
+  if (!current)
     return c.json({ error: 'not_found' }, 404);
   if (p.data.projectId && !db.select({ id: projects.id }).from(projects)
     .where(and(eq(projects.id, p.data.projectId), eq(projects.userId, uid(c)))).get())
     return c.json({ error: 'invalid_project' }, 400);
   const patch: Record<string, unknown> = { ...p.data };
+  // Sections belong to one project, so a move leaves the old one behind.
+  if (p.data.projectId !== undefined && p.data.projectId !== current.projectId) patch.sectionId = p.data.sectionId ?? null;
   // Keep completedAt in sync when `done` is toggled.
   if (typeof p.data.done === 'boolean') patch.completedAt = p.data.done ? Date.now() : null;
   const res = db.update(tasks).set(patch)

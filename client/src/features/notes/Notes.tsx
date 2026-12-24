@@ -1,8 +1,8 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { Archive, Pin, Search, Send } from 'lucide-react';
-import { useNotes, useSaveNote } from '../../lib/hooks';
+import { useNotes, useProjects, useSaveNote } from '../../lib/hooks';
 import { addDaysKey, dateToKey, todayKey } from '../../lib/date';
-import type { Note } from '../../lib/types';
+import type { Note, Project } from '../../lib/types';
 import { NoteCard } from './NoteCard';
 import { extractTags } from './noteTags';
 import { isArchived } from '../../lib/archive';
@@ -19,8 +19,17 @@ function dayLabel(ts: number): string {
   });
 }
 
-export function Notes() {
-  const { data: notes = [], isLoading } = useNotes();
+export const Notes = () => <NotesPanel/>;
+
+/** Every note, or only one project's when `project` is given. */
+export function NotesPanel({ project }: { project?: Project }) {
+  const { data: allNotes = [], isLoading, isError } = useNotes();
+  const { data: projects = [] } = useProjects();
+  const [projectFilter, setProjectFilter] = useState(''); // '' = all, 'none' = no project
+  const [notice, setNotice] = useState<string | null>(null);
+  const known = new Set(projects.map((p) => p.id));
+  const scope = project?.id ?? (projectFilter === 'none' || known.has(projectFilter) ? projectFilter : '');
+  const notes = allNotes.filter((n) => !scope || (scope === 'none' ? !known.has(n.projectId ?? '') : n.projectId === scope));
   const save = useSaveNote();
   const [draft, setDraft] = useState('');
   const [tagFilter, setTagFilter] = useState<string | null>(null);
@@ -35,20 +44,23 @@ export function Notes() {
   function submit() {
     const t = draft.trim();
     if (!t || save.isPending) return;
-    save.mutate({ text: t, tags: extractTags(t) });
-    setDraft('');
+    // A note written while a project is filtered belongs to that project.
+    const projectId = scope && scope !== 'none' ? scope : null;
+    save.mutate({ text: t, tags: extractTags(t), ...(projectId ? { projectId } : {}) }, {
+      onSuccess: () => setDraft((current) => current.trim() === t ? '' : current),
+    });
   }
 
   // Tags, counts and search all scope to the view you're in — an archived note
   // contributes nothing to the inbox, which is the point of archiving it.
-  const tagCounts = useMemo(() => {
+  const tagCounts = (() => {
     const m = new Map<string, number>();
     for (const n of notes) {
       if (isArchived(n) !== inArchive) continue;
       for (const t of n.tags) m.set(t, (m.get(t) ?? 0) + 1);
     }
     return [...m.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
-  }, [notes, inArchive]);
+  })();
 
   const q = query.trim().toLowerCase();
   const filtered = scoped.filter(
@@ -65,11 +77,13 @@ export function Notes() {
     else dayGroups.push({ label, notes: [n] });
   }
 
-  const filtering = tagFilter !== null || q !== '';
+  const card = (n: Note) => <NoteCard key={n.id} note={n} projects={projects} showProject={!project}
+    onTagClick={setTagFilter} onNotice={setNotice}/>;
+  const filtering = scope !== (project?.id ?? '') || tagFilter !== null || q !== '';
 
   return (
-    <div className="mx-auto max-w-3xl space-y-6">
-      <header className="hero">
+    <div className={project ? 'space-y-5' : 'mx-auto max-w-3xl space-y-6'}>
+      {!project && <header className="hero">
         <h1 className="page-title">{inArchive ? 'Archive' : 'Notes'}</h1>
         <div className="mt-1 text-sm text-slate-300">
           {inArchive
@@ -78,7 +92,7 @@ export function Notes() {
               ? `${scoped.length} note${scoped.length === 1 ? '' : 's'}${tagCounts.length > 0 ? ` · ${tagCounts.length} tag${tagCounts.length === 1 ? '' : 's'}` : ''}`
               : 'Capture ideas before they slip away'}
         </div>
-      </header>
+      </header>}
 
       {/* The archive is read-and-restore only — a new note always lands in the inbox. */}
       {!inArchive && (
@@ -88,7 +102,8 @@ export function Notes() {
         >
           <textarea
             className="max-h-48 w-full resize-none bg-transparent text-sm leading-relaxed outline-none placeholder:text-slate-500"
-            placeholder="What's on your mind? Use #tags to organize — e.g. drink water after coffee #habits"
+            aria-label={project ? `Add note to ${project.name}` : 'New note'}
+            placeholder={project ? `Add a note to ${project.name}…` : "What's on your mind? Use #tags to organize — e.g. drink water after coffee #habits"}
             rows={draft.includes('\n') ? 3 : 1}
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
@@ -101,10 +116,27 @@ export function Notes() {
             className="btn-accent shrink-0 px-3 py-2"
             disabled={!draft.trim() || save.isPending}
             title="Save note (Enter)"
+            aria-label="Save note"
           >
             <Send size={15} />
           </button>
         </form>
+      )}
+
+      {save.isError && <p role="alert" className="text-sm text-rose-400">Could not save the note. Your text is still here.</p>}
+      {notice && <p role="status" className="text-sm text-slate-300">{notice}</p>}
+
+      {!project && projects.length > 0 && (
+        <select
+          className="input w-auto max-w-full py-1.5 text-sm"
+          aria-label="Filter notes by project"
+          value={scope}
+          onChange={(e) => { setProjectFilter(e.target.value); setTagFilter(null); }}
+        >
+          <option value="">All projects</option>
+          <option value="none">No project</option>
+          {projects.map((p) => <option key={p.id} value={p.id}>{p.emoji ? `${p.emoji} ` : ''}{p.name}</option>)}
+        </select>
       )}
 
       {(tagCounts.length > 0 || archivedCount > 0 || notes.length > 3) && (
@@ -158,7 +190,7 @@ export function Notes() {
         <section>
           <h2 className="label mb-2 flex items-center gap-1.5"><Pin size={12} /> Pinned</h2>
           <div className="space-y-2">
-            {pinned.map((n) => <NoteCard key={n.id} note={n} onTagClick={setTagFilter} />)}
+            {pinned.map(card)}
           </div>
         </section>
       )}
@@ -167,12 +199,13 @@ export function Notes() {
         <section key={g.label}>
           <h2 className="label mb-2">{g.label}</h2>
           <div className="space-y-2">
-            {g.notes.map((n) => <NoteCard key={n.id} note={n} onTagClick={setTagFilter} />)}
+            {g.notes.map(card)}
           </div>
         </section>
       ))}
 
-      {!isLoading && filtered.length === 0 && (
+      {isError && allNotes.length === 0 && <p role="alert">Could not load notes. Refresh to try again.</p>}
+      {!isLoading && !isError && filtered.length === 0 && (
         <p className="py-8 text-center text-slate-500">
           {filtering
             ? 'No notes match this filter.'

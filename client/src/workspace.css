@@ -108,6 +108,10 @@
 .today-project-tag, .today-overdue { flex: none; max-width: 16%; color: var(--muted); font-size: 12px; font-weight: 600; }
 .today-overdue, .week-overdue { color: var(--caution); }
 .week-overdue { display: block; font-size: 12px; margin-top: 2px; }
+/* A project's emoji or color, used on Projects, Today, Week and Notes. */
+.project-mark { display: inline-grid; flex: none; place-items: center; width: 30px; height: 30px; border-radius: 8px; font-size: 16px; line-height: 1; }
+.project-dot { display: inline-block; margin-right: 5px; }
+.project-dot.is-color { width: 8px; height: 8px; border-radius: 50%; }
 .today-row .today-action { color: var(--muted); }
 .today-row .today-action:is(:hover, :focus-visible) { color: var(--link); }
 .today-settle, .routine-mark { display: grid; flex: none; place-items: center; position: relative; }

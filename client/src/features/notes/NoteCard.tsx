@@ -1,20 +1,47 @@
 import { useState } from 'react';
-import { Archive, ArchiveRestore, Check, Pencil, Pin, Trash2, X } from 'lucide-react';
-import type { Note } from '../../lib/types';
-import { useDeleteNote, useSaveNote } from '../../lib/hooks';
+import { Link } from 'react-router-dom';
+import { Archive, ArchiveRestore, Check, ListPlus, Pencil, Pin, Trash2, X } from 'lucide-react';
+import type { Note, Project } from '../../lib/types';
+import { useDeleteNote, useSaveNote, useSaveTask } from '../../lib/hooks';
 import { extractTags, splitByTags } from './noteTags';
 import { isArchived } from '../../lib/archive';
+import { ProjectMark } from '../tasks/ProjectMark';
+import { taskFromNote } from '../tasks/projectModel';
 
 const timeLabel = (ts: number) =>
   new Date(ts).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
 
-export function NoteCard({ note, onTagClick }: { note: Note; onTagClick: (tag: string) => void }) {
+export function NoteCard({ note, projects, showProject, onTagClick, onNotice }: {
+  note: Note; projects: Project[]; showProject: boolean;
+  onTagClick: (tag: string) => void; onNotice: (message: string) => void;
+}) {
   const save = useSaveNote();
+  const saveTask = useSaveTask();
+  const project = projects.find((p) => p.id === note.projectId);
+  const [converting, setConverting] = useState(false);
   const del = useDeleteNote();
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(note.text);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const archived = isArchived(note);
+
+  /** Add the task first: if archiving then fails, nothing has been lost. */
+  async function makeTask() {
+    if (converting) return;
+    setConverting(true);
+    const task = taskFromNote(note.text);
+    let created = false;
+    try {
+      await saveTask.mutateAsync({ ...task, date: null, ...(project ? { projectId: project.id } : {}) });
+      created = true;
+      await save.mutateAsync({ id: note.id, archivedAt: Date.now(), pinned: false });
+      onNotice(`Added the task “${task.title}” to ${project?.name ?? 'Unscheduled'}. The note is in the archive.`);
+    } catch {
+      onNotice(created ? 'The task was added, but the note could not be archived.' : 'Could not add the task. The note is unchanged.');
+    } finally {
+      setConverting(false);
+    }
+  }
 
   function saveEdit() {
     const t = draft.trim();
@@ -66,10 +93,39 @@ export function NoteCard({ note, onTagClick }: { note: Note; onTagClick: (tag: s
           ),
         )}
       </p>
-      <div className="mt-2 flex items-center gap-2 text-slate-500">
+      <div className="mt-2 flex flex-wrap items-center gap-2 text-slate-500">
         <span className="text-[11px]">{timeLabel(note.createdAt)}</span>
         {note.pinned && <Pin size={11} className="text-accent" />}
+        {showProject && project && (
+          <Link className="max-w-[12rem] truncate text-xs font-medium hover:underline" to={`/projects/${encodeURIComponent(project.id)}?view=notes`}>
+            <ProjectMark project={project} small/>{project.name}
+          </Link>
+        )}
         <span className="ml-auto flex items-center gap-1">
+          {projects.length > 0 && (
+            <select
+              className="w-24 cursor-pointer rounded-lg bg-transparent p-1 text-xs hover:text-slate-200"
+              aria-label="Move note to project"
+              title="Move to project"
+              disabled={save.isPending}
+              value={project?.id ?? ''}
+              onChange={(e) => save.mutate({ id: note.id, projectId: e.target.value || null })}
+            >
+              <option value="">No project</option>
+              {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+            </select>
+          )}
+          {!archived && (
+            <button
+              className="rounded-lg p-1.5 transition hover:bg-ink-700 hover:text-slate-200"
+              title="Turn into a task"
+              aria-label="Turn into a task"
+              disabled={converting}
+              onClick={() => void makeTask()}
+            >
+              <ListPlus size={14} />
+            </button>
+          )}
           {!archived && (
             <button
               className={`rounded-lg p-1.5 transition hover:bg-ink-700 ${note.pinned ? 'text-accent' : 'hover:text-slate-200'}`}

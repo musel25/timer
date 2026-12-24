@@ -179,6 +179,8 @@ export interface Task {
   notes: string | null;
   date: string | null; // 'YYYY-MM-DD' local date, or null = Inbox (undated)
   projectId: string | null;
+  /** Section within the project. An id the project no longer lists means none. */
+  sectionId?: string | null;
   status: 'ready' | 'in_progress';
   snoozedUntil: number | null;
   done: boolean;
@@ -195,7 +197,15 @@ export interface Project {
   id: string;
   name: string;
   sortOrder: number;
+  // Added later: read them through projectModel, which fills in missing values.
+  brief?: string | null;
+  status?: ProjectStatus;
+  color?: string | null;
+  emoji?: string | null;
+  sections?: ProjectSection[];
 }
+export type ProjectStatus = 'active' | 'on_hold' | 'done';
+export interface ProjectSection { id: string; name: string }
 
 /** A quick free-form capture (idea, thought, habit tweak). Tags come from
  *  #hashtags typed in the text, lowercased. */
@@ -204,6 +214,7 @@ export interface Note {
   text: string;
   tags: string[];
   pinned: boolean;
+  projectId?: string | null;
   /** When the note left the inbox; null while it's still there. */
   archivedAt: number | null;
   createdAt: number;

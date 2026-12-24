@@ -189,9 +189,36 @@ export const useProjects = () => useQuery({ queryKey: ['projects'], queryFn: () 
 export function useSaveProject() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, name }: { id?: string; name: string }) =>
-      id ? api.patch<Project>(`/projects/${id}`, { name }) : api.post<Project>('/projects', { name }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['projects'] }),
+    // One write at a time, so a slow brief autosave cannot land after a newer one.
+    scope: { id: 'save-project' },
+    mutationFn: ({ id, ...project }: Partial<Project>) =>
+      id ? api.patch<Project>(`/projects/${id}`, project) : api.post<Project>('/projects', project),
+    onSuccess: (saved) => updateList<Project>(qc, 'projects', (rows) => rows.some((row) => row.id === saved.id)
+      ? rows.map((row) => row.id === saved.id ? { ...row, ...saved } : row) : [...rows, saved]),
+  });
+}
+/** `ids` is the full project order. Optimistic, like the task board. */
+export function useReorderProjects() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (ids: string[]) => api.post<{ ok: true }>('/projects/reorder', { ids }),
+    onMutate: async (ids) => {
+      const generation = requestAccountGeneration();
+      await qc.cancelQueries({ queryKey: ['projects'] });
+      if (generation !== requestAccountGeneration()) throw new DOMException('Account changed', 'AbortError');
+      const prev = qc.getQueryData<Project[]>(['projects']);
+      qc.setQueryData<Project[]>(['projects'], (rows) => rows?.map((row) => {
+        const index = ids.indexOf(row.id);
+        return index < 0 ? row : { ...row, sortOrder: index };
+      }).sort((a, b) => a.sortOrder - b.sortOrder));
+      return { prev, generation };
+    },
+    onError: (_e, _v, ctx) => {
+      if (ctx?.generation === requestAccountGeneration() && ctx.prev) qc.setQueryData(['projects'], ctx.prev);
+    },
+    onSettled: (_data, _error, _variables, ctx) => {
+      if (ctx?.generation === requestAccountGeneration()) return qc.invalidateQueries({ queryKey: ['projects'] });
+    },
   });
 }
 export function useDeleteProject() {
@@ -201,6 +228,7 @@ export function useDeleteProject() {
     onSuccess: () => Promise.all([
       qc.invalidateQueries({ queryKey: ['projects'] }),
       qc.invalidateQueries({ queryKey: ['tasks'] }),
+      qc.invalidateQueries({ queryKey: ['notes'] }),
     ]),
   });
 }
