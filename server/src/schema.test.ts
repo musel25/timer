@@ -42,8 +42,9 @@ describe('SQLite schema matches Drizzle metadata', () => {
     for (const [table, columns] of [
       ['habits', ['cadence', 'anchor', 'anchor_week', 'target_count', 'template', 'weekend_goal_min', 'vacation_goal_min', 'hidden_on']],
       ['sessions', ['category', 'parent_session_id', 'period_key', 'entry', 'focus_seconds', 'completed_sets']],
-      ['tasks', ['hidden_on', 'archived_at', 'gcal_event_id']],
-      ['notes', ['archived_at']],
+      ['tasks', ['hidden_on', 'archived_at', 'gcal_event_id', 'section_id']],
+      ['notes', ['archived_at', 'project_id']],
+      ['projects', ['brief', 'status', 'color', 'emoji', 'sections']],
     ] as const) for (const column of columns) sqlite.exec(`ALTER TABLE ${table} DROP COLUMN ${column}`);
     migrate();
     checkSchema();

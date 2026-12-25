@@ -7,16 +7,17 @@ import { CSS } from '@dnd-kit/utilities';
 import { useProjects, useTasks, useSaveTask, useToggleTask, useReorderTasks, useCalendarEvents } from '../../lib/hooks';
 import { isArchived } from '../../lib/archive';
 import { columnOrder, moveWithin, numberOf } from '../../lib/order';
-import type { CalendarEvent, Task } from '../../lib/types';
+import type { CalendarEvent, Project, Task } from '../../lib/types';
 import { eventsByDay } from '../../lib/calendar';
 import { EventChip } from '../../components/EventChip';
 import { weekDays, todayKey, addDaysKey, keyToDate } from '../../lib/date';
 import { QuickAdd } from './QuickAdd';
+import { ProjectMark } from './ProjectMark';
 import { TaskEditor } from './TaskEditor';
 
 const UNSCHEDULED = 'unscheduled';
 
-function DraggableTask({ task, projectName, index, onEdit, dragHappened, onArchive }: { task: Task; projectName?: string; index: number | null; onEdit: (t: Task) => void; dragHappened: React.MutableRefObject<boolean>; onArchive?: (t: Task) => void }) {
+function DraggableTask({ task, project, index, onEdit, dragHappened, onArchive }: { task: Task; project?: Project; index: number | null; onEdit: (t: Task) => void; dragHappened: React.MutableRefObject<boolean>; onArchive?: (t: Task) => void }) {
   const { listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: task.id });
   const toggle = useToggleTask();
   // The whole card is the drag source, checkbox and title included — the
@@ -50,7 +51,7 @@ function DraggableTask({ task, projectName, index, onEdit, dragHappened, onArchi
         className={`min-w-0 flex-1 break-words text-left leading-snug ${task.done ? 'text-slate-500 line-through' : 'text-slate-100'}`}
       >
         <span className="week-card-title" title={task.title}>{task.title}</span>
-        {projectName && <small className="week-project" title={projectName}>{projectName}</small>}
+        {project && <small className="week-project" title={project.name}><ProjectMark project={project} small/>{project.name}</small>}
         {!task.done && task.date && task.date < todayKey() && <small className="week-overdue">Overdue</small>}
       </button>
       {/* Same dragHappened guard as the checkbox — a drag must not archive. */}
@@ -102,7 +103,7 @@ function DropColumn({ id, children, layout = 'space-y-1.5' }: { id: string; chil
   );
 }
 
-function DayColumn({ dayKey, tasks, names, events, onEdit, dragHappened, showCompleted }: { dayKey: string; tasks: Task[]; names: Map<string, string>; events: CalendarEvent[]; onEdit: (t: Task) => void; dragHappened: React.MutableRefObject<boolean>; showCompleted: boolean }) {
+function DayColumn({ dayKey, tasks, projectById, events, onEdit, dragHappened, showCompleted }: { dayKey: string; tasks: Task[]; projectById: Map<string, Project>; events: CalendarEvent[]; onEdit: (t: Task) => void; dragHappened: React.MutableRefObject<boolean>; showCompleted: boolean }) {
   const d = keyToDate(dayKey);
   const isToday = dayKey === todayKey();
   return (
@@ -123,7 +124,7 @@ function DayColumn({ dayKey, tasks, names, events, onEdit, dragHappened, showCom
       <DropColumn id={dayKey} layout="day-task-list space-y-1.5">
         <SortableContext items={tasks.map((t) => t.id)} strategy={rectSortingStrategy}>
           {tasks.filter((t) => showCompleted || !t.done).map((t) => (
-            <DraggableTask key={t.id} task={t} projectName={names.get(t.projectId ?? '')} index={numberOf(tasks, t)} onEdit={onEdit} dragHappened={dragHappened} />
+            <DraggableTask key={t.id} task={t} project={projectById.get(t.projectId ?? '')} index={numberOf(tasks, t)} onEdit={onEdit} dragHappened={dragHappened} />
           ))}
         </SortableContext>
         {tasks.length === 0 && <p className="px-1 py-1 text-xs text-slate-500">No tasks planned</p>}
@@ -138,7 +139,7 @@ function DayColumn({ dayKey, tasks, names, events, onEdit, dragHappened, showCom
 export function WeekBoard() {
   const { data: tasks = [], isLoading, isError } = useTasks();
   const { data: projects = [] } = useProjects();
-  const names = new Map(projects.map(p => [p.id, p.name]));
+  const projectById = new Map(projects.map(p => [p.id, p]));
   const save = useSaveTask();
   const reorder = useReorderTasks();
   const [anchor, setAnchor] = useState(() => weekDays(todayKey(), 1)[0]);
@@ -291,7 +292,7 @@ export function WeekBoard() {
             }}
             onPointerUp={endPan} onPointerCancel={endPan} onLostPointerCapture={endPan}
           >
-            {canvas.map((key) => <DayColumn key={key} dayKey={key} names={names} tasks={columns.get(key)!} events={evByDay.get(key) ?? []} onEdit={setEditing} dragHappened={dragHappened} showCompleted={showCompleted} />)}
+            {canvas.map((key) => <DayColumn key={key} dayKey={key} projectById={projectById} tasks={columns.get(key)!} events={evByDay.get(key) ?? []} onEdit={setEditing} dragHappened={dragHappened} showCompleted={showCompleted} />)}
           </div>
 
           <section className="unscheduled-panel card flex flex-col" aria-labelledby="week-unscheduled">
@@ -339,7 +340,7 @@ export function WeekBoard() {
                       <DraggableTask
                         key={t.id}
                         task={t}
-                        projectName={names.get(t.projectId ?? '')}
+                        project={projectById.get(t.projectId ?? '')}
                         index={numberOf(unscheduled, t)}
                         onEdit={setEditing}
                         dragHappened={dragHappened}

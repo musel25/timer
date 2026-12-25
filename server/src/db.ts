@@ -121,6 +121,11 @@ export function migrate(): void {
       id TEXT PRIMARY KEY,
       user_id TEXT NOT NULL,
       name TEXT NOT NULL,
+      brief TEXT,
+      status TEXT NOT NULL DEFAULT 'active',
+      color TEXT,
+      emoji TEXT,
+      sections TEXT NOT NULL DEFAULT '[]',
       sort_order INTEGER NOT NULL DEFAULT 0
     );
     CREATE INDEX IF NOT EXISTS idx_projects_user_sort ON projects(user_id, sort_order);
@@ -132,6 +137,7 @@ export function migrate(): void {
       notes TEXT,
       date TEXT,
       project_id TEXT,
+      section_id TEXT,
       status TEXT NOT NULL DEFAULT 'ready',
       snoozed_until INTEGER,
       done INTEGER NOT NULL DEFAULT 0,
@@ -178,6 +184,7 @@ export function migrate(): void {
       text TEXT NOT NULL,
       tags TEXT NOT NULL DEFAULT '[]',
       pinned INTEGER NOT NULL DEFAULT 0,
+      project_id TEXT,
       archived_at INTEGER,
       created_at INTEGER NOT NULL,
       updated_at INTEGER NOT NULL
@@ -221,6 +228,13 @@ export function migrate(): void {
   addColumnIfMissing('habits', 'hidden_on', 'TEXT');
   addColumnIfMissing('tasks', 'hidden_on', 'TEXT');
   addColumnIfMissing('tasks', 'project_id', 'TEXT');
+  addColumnIfMissing('tasks', 'section_id', 'TEXT');
+  addColumnIfMissing('notes', 'project_id', 'TEXT');
+  addColumnIfMissing('projects', 'brief', 'TEXT');
+  addColumnIfMissing('projects', 'status', "TEXT NOT NULL DEFAULT 'active'");
+  addColumnIfMissing('projects', 'color', 'TEXT');
+  addColumnIfMissing('projects', 'emoji', 'TEXT');
+  addColumnIfMissing('projects', 'sections', "TEXT NOT NULL DEFAULT '[]'");
   addColumnIfMissing('tasks', 'status', "TEXT NOT NULL DEFAULT 'ready'");
   addColumnIfMissing('tasks', 'snoozed_until', 'INTEGER');
   addColumnIfMissing('tasks', 'gcal_event_id', 'TEXT');

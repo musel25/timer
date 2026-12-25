@@ -4,7 +4,7 @@ import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import { DndContext, DragOverlay, MouseSensor, TouchSensor, closestCorners, pointerWithin, useDraggable, useDroppable, useSensor, useSensors } from '@dnd-kit/core';
 import type { DragEndEvent } from '@dnd-kit/core';
 import { Link, useLocation } from 'react-router-dom';
-import { ArrowRight, Check, CheckCheck, CircleDashed, CircleDot, Clock3, CornerUpLeft, Folder, Inbox, Plus, X } from 'lucide-react';
+import { ArrowRight, Check, CheckCheck, CircleDashed, CircleDot, Clock3, CornerUpLeft, Inbox, Plus, X } from 'lucide-react';
 import { useCalendarEvents, useProjects, useSaveTask, useTasks, useToggleTask } from '../../lib/hooks';
 import { eventsByDay } from '../../lib/calendar';
 import { EventChip } from '../../components/EventChip';
@@ -18,6 +18,8 @@ import { dateToKey, todayKey } from '../../lib/date';
 import { TODAY_PROGRESS_DROP, TODAY_QUICK_DROP, todayDropUpdate, todayProjectDrop, visibleTodayTasks } from './todayModel';
 import { useTaskClock } from './useTaskClock';
 import { QuickAdd } from './QuickAdd';
+import { ProjectMark } from './ProjectMark';
+import { projectStatus } from './projectModel';
 import { TaskEditor } from './TaskEditor';
 
 const snoozeOptions = [
@@ -44,21 +46,21 @@ function DroppableGroup({ id, ariaLabelledBy, children }: { id: string; ariaLabe
   return <section ref={setNodeRef} className={`today-group${isOver ? ' is-drop-target' : ''}`} aria-labelledby={ariaLabelledBy}>{children}</section>;
 }
 
-function InboxTask({ task, onOpen, onSettle, onStart, onSnooze, busy, projectName, dragHappened }: {
+function InboxTask({ task, onOpen, onSettle, onStart, onSnooze, busy, project, dragHappened }: {
   task: Task; onOpen: () => void; onSettle: () => void; onStart: () => void;
-  onSnooze: (until: number) => void; busy: boolean; projectName?: string;
+  onSnooze: (until: number) => void; busy: boolean; project?: Project;
   dragHappened: React.MutableRefObject<boolean>;
 }) {
   const { listeners, setNodeRef, isDragging } = useDraggable({ id: task.id, disabled: busy });
   const started = task.status === 'in_progress';
-  const destination = projectName ?? 'Quick tasks';
+  const destination = project?.name ?? 'Quick tasks';
   return <div ref={setNodeRef} {...listeners} className={`today-row today-draggable${isDragging ? ' is-dragging' : ''}`}>
     <button className="today-settle" type="button" title="Settle task" aria-label={`Settle ${task.title}`} disabled={busy} onClick={() => { if (!dragHappened.current) onSettle(); }}><Check size={16} /></button>
     <button className="today-task-title" type="button" onClick={() => { if (!dragHappened.current) onOpen(); }}>
       <span title={task.title}>{task.title}</span>
       {task.notes && <span className="today-task-note">{task.notes}</span>}
     </button>
-    {projectName && <span className="today-project-tag">{projectName}</span>}
+    {project && <span className="today-project-tag"><ProjectMark project={project} small/>{project.name}</span>}
     {task.date && task.date < todayKey() && <span className="today-overdue">Overdue</span>}
     <button className="today-action" type="button" disabled={busy} onClick={() => { if (!dragHappened.current) onStart(); }}
       title={started ? `Move back to ${destination}` : 'Mark in progress'} aria-label={started ? `Move ${task.title} back to ${destination}` : `Mark ${task.title} in progress`}>
@@ -78,7 +80,7 @@ function ProjectGroup({ project, rows, renderRow, today }: {
   const trigger = useRef<HTMLButtonElement>(null);
   return <DroppableGroup id={todayProjectDrop(project.id)}>
     <div className="today-group-heading">
-      <Folder size={17}/><h2 title={project.name}><Link to={`/projects/${encodeURIComponent(project.id)}`}>{project.name}</Link></h2><span>{rows.length}</span>
+      <ProjectMark project={project}/><h2 title={project.name}><Link to={`/projects/${encodeURIComponent(project.id)}`}>{project.name}</Link></h2><span>{rows.length}</span>
       <div className="today-group-actions">
         <button type="button" aria-label={`Add task to ${project.name}`} title={`Add task to ${project.name}`}
           ref={trigger} aria-expanded={adding} onClick={() => setAdding(!adding)}><Plus size={17}/></button>
@@ -198,7 +200,7 @@ export function TodayInbox() {
 
   const taskRow = (task: Task) => <InboxTask key={task.id} task={task} busy={busy}
     dragHappened={dragHappened}
-    projectName={task.status === 'in_progress' ? groups.find((project) => project.id === task.projectId)?.name : undefined}
+    project={task.status === 'in_progress' ? groups.find((project) => project.id === task.projectId) : undefined}
     onOpen={() => setEditing(task)}
     onSettle={() => toggle.mutate({ id: task.id, done: true }, { onSuccess: () => remember({ task, action: 'settled' }) })}
     onStart={() => save.mutate({ id: task.id, status: task.status === 'in_progress' ? 'ready' : 'in_progress' })}
@@ -231,7 +233,7 @@ export function TodayInbox() {
             {rows.length === 0 && <ClearInbox finishedWork={finishedWork} deferredWork={deferredWork} />}
             {groups.map(project => {
               const ready = byProject.get(project.id)!;
-              if (!ready.length && !activeTask) return null;
+              if (!ready.length && (!activeTask || projectStatus(project) !== 'active')) return null;
               return <ProjectGroup key={project.id} project={project} today={today} rows={ready} renderRow={taskRow} />;
             })}
             <DroppableGroup id={TODAY_QUICK_DROP} ariaLabelledBy="today-quick-tasks">

@@ -105,19 +105,22 @@ routes.post('/import', async (c) => {
   // userId is stripped by validation. Set it from the authenticated session.
   // Conflicting IDs remain untouched, including IDs owned by another account.
   db.transaction((tx) => {
+    const ownedProject = (id: string | null | undefined) => id && tx.select({ id: projects.id }).from(projects)
+      .where(and(eq(projects.id, id), eq(projects.userId, u))).get() ? id : null;
     for (const row of data.groups) tx.insert(habitGroups).values({ ...row, userId: u }).onConflictDoNothing().run();
     for (const row of data.timers) tx.insert(timers).values({ ...row, userId: u, config: jsonColumn(row.config) }).onConflictDoNothing().run();
     for (const row of data.habits) tx.insert(habits).values({ ...row, userId: u, durations: jsonColumn(row.durations) }).onConflictDoNothing().run();
     for (const row of data.sessions) tx.insert(sessions).values({ ...row, userId: u }).onConflictDoNothing().run();
-    for (const row of data.projects) tx.insert(projects).values({ ...row, userId: u }).onConflictDoNothing().run();
+    for (const stored of data.projects) {
+      const row = { ...stored, userId: u } as typeof projects.$inferInsert;
+      tx.insert(projects).values({ ...row, sections: jsonColumn(row.sections) }).onConflictDoNothing().run();
+    }
     for (const row of data.tasks) {
-      const projectId = row.projectId && tx.select({ id: projects.id }).from(projects)
-        .where(and(eq(projects.id, row.projectId), eq(projects.userId, u))).get() ? row.projectId : null;
-      tx.insert(tasks).values({ ...row, userId: u, projectId }).onConflictDoNothing().run();
+      tx.insert(tasks).values({ ...row, userId: u, projectId: ownedProject(row.projectId) }).onConflictDoNothing().run();
     }
     for (const stored of data.notes) {
       const row: typeof notes.$inferInsert = { ...stored, userId: u };
-      tx.insert(notes).values({ ...row, tags: jsonColumn(row.tags) }).onConflictDoNothing().run();
+      tx.insert(notes).values({ ...row, tags: jsonColumn(row.tags), projectId: ownedProject(row.projectId) }).onConflictDoNothing().run();
     }
     for (const stored of data.desktops) {
       const row: typeof desktops.$inferInsert = { ...stored, userId: u };

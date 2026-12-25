@@ -19,6 +19,12 @@ with a cached app shell and queued run logs. Account data syncs across devices b
 - **Navigation** — the left bar starts closed. Use the menu button to open
   **Week · Habits · Timer · Progress · Notes · Settings**. The Week planner is
   the home view. It shows per-day tasks and Google Calendar events, with today highlighted.
+- **Projects** — group tasks and notes. Each project has a brief that saves as you type, a
+  **Tasks | Notes** switch, an emoji and color, and a status: Active, On hold or Done. Drag
+  active projects to set their order, which Today also uses. Rows show overdue work and the next
+  due date. Add sections to split a long task list. Deleting a project keeps its tasks and notes.
+- **Notes** — quick captures with #tags, pins, an archive and an optional project. Filter by
+  project, move a note to another one, or turn it into a task (the note is then archived).
 - **Habit dashboard** — your daily habits grouped by time of day, each with duration presets.
   Tap a duration to start; click a habit to open its **drill-down** (Overview + Month).
 - **Three habit layers — daily · weekly · monthly** — kept visually separate, because they answer
