@@ -138,3 +138,16 @@ it('keeps the note when its task cannot be created', async () => {
   expect(await screen.findByText(/The note is unchanged/)).toBeDefined();
   expect(saveNote).not.toHaveBeenCalled();
 });
+
+it('opens a project tag link and lets the user clear it', () => {
+  const note = { pinned: false, archivedAt: null, createdAt: 1, updatedAt: 1, projectId: 'a' };
+  notes = [{ ...note, id: '1', text: 'Visit', tags: ['leads'] },
+    { ...note, id: '2', text: 'Agreement', tags: [] },
+    { ...note, id: '3', text: 'Other visit', tags: ['leads'], projectId: 'b' }];
+  openProject('a?view=notes&tag=leads');
+  expect(screen.getByText('Visit')).toBeDefined();
+  expect(screen.queryByText('Agreement')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'All' }));
+  expect(screen.getByText('Agreement')).toBeDefined();
+  expect(screen.queryByText('Other visit')).toBeNull();
+});

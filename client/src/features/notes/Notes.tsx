@@ -22,7 +22,7 @@ function dayLabel(ts: number): string {
 export const Notes = () => <NotesPanel/>;
 
 /** Every note, or only one project's when `project` is given. */
-export function NotesPanel({ project }: { project?: Project }) {
+export function NotesPanel({ project, filter }: { project?: Project; filter?: { tag: string | null; change: (tag: string | null) => void } }) {
   const { data: allNotes = [], isLoading, isError } = useNotes();
   const { data: projects = [] } = useProjects();
   const [projectFilter, setProjectFilter] = useState(''); // '' = all, 'none' = no project
@@ -32,7 +32,9 @@ export function NotesPanel({ project }: { project?: Project }) {
   const notes = allNotes.filter((n) => !scope || (scope === 'none' ? !known.has(n.projectId ?? '') : n.projectId === scope));
   const save = useSaveNote();
   const [draft, setDraft] = useState('');
-  const [tagFilter, setTagFilter] = useState<string | null>(null);
+  const [localTag, setLocalTag] = useState<string | null>(null);
+  const tagFilter = filter ? filter.tag : localTag;
+  const setTagFilter = filter?.change ?? setLocalTag;
   const [query, setQuery] = useState('');
   const [view, setView] = useState<'inbox' | 'archive'>('inbox');
 
@@ -139,9 +141,9 @@ export function NotesPanel({ project }: { project?: Project }) {
         </select>
       )}
 
-      {(tagCounts.length > 0 || archivedCount > 0 || notes.length > 3) && (
+      {(tagFilter || tagCounts.length > 0 || archivedCount > 0 || notes.length > 3) && (
         <div className="flex flex-wrap items-center gap-1.5">
-          {tagCounts.length > 0 && (
+          {(tagFilter || tagCounts.length > 0) && (
             <>
               <button
                 className={`chip min-w-0 px-2.5 py-1 text-xs ${tagFilter === null ? 'chip-active' : ''}`}
