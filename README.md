@@ -23,6 +23,7 @@ with a cached app shell and queued run logs. Account data syncs across devices b
   **Tasks | Notes** switch, an emoji and color, and a status: Active, On hold or Done. Drag
   active projects to set their order, which Today also uses. Rows show overdue work and the next
   due date. Add sections to split a long task list. Deleting a project keeps its tasks and notes.
+  Select a tag in project notes and copy the page URL to reopen that group from the brief.
 - **Notes** — quick captures with #tags, pins, an archive and an optional project. Filter by
   project, move a note to another one, or turn it into a task (the note is then archived).
 - **Habit dashboard** — your daily habits grouped by time of day, each with duration presets.

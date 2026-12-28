@@ -234,7 +234,10 @@ function ProjectDetail({ project, tasks }: { project: Project; tasks: Task[] }) 
       <button aria-pressed={view === 'tasks'} onClick={() => setParams({}, { replace: true })}>Tasks <small>{open.length}</small></button>
       <button aria-pressed={view === 'notes'} onClick={() => setParams({ view: 'notes' }, { replace: true })}>Notes <small>{noteCount}</small></button>
     </div>
-    {view === 'notes' ? <NotesPanel project={project}/> : <>
+    {view === 'notes' ? <NotesPanel project={project} filter={{
+      tag: params.get('tag'),
+      change: tag => setParams({ view: 'notes', ...(tag ? { tag } : {}) }, { replace: true }),
+    }}/>  : <>
       <div className="project-compose">
         <QuickAdd date={date || null} projectId={project.id} projectName={project.name} sectionId={knownSection(composeSection)}/>
         <div className="project-dates">
